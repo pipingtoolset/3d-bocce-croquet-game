@@ -459,7 +459,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     if (handoff && hud.handoff && !net && holder !== null && holder !== s.turn) {
       phase = 'hand'; ghost(false); showStriker(false); aimLine.hide(); hud.power(null); hud.actions([]); hud.hint('');
       const t = P(), mate = rules.partnerOf(s, s.turn);
-      hud.handoff({ name: shown(s.turn), color: COLORS[s.turn].hex, line: [`${colour(s.turn)} ball`, s.phase === 'choose' ? `Hit ${shown(s.pending.ball)}: choose` : rules.targetName(s), mate !== null ? `partner ${colour(mate)}` : ''].filter(Boolean).join(' · '),
+      hud.handoff({ name: shown(s.turn), look: players[s.turn].look, color: COLORS[s.turn].hex, line: [`${colour(s.turn)} ball`, s.phase === 'choose' ? `Hit ${shown(s.pending.ball)}: choose` : rules.targetName(s), mate !== null ? `partner ${colour(mate)}` : ''].filter(Boolean).join(' · '),
         onReady: () => { if (disposed || phase !== 'hand' || t !== P()) return; holder = s.turn; phase = 'pause'; proceed(first); } });
       return;
     }

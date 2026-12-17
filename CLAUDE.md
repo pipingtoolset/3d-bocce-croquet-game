@@ -22,6 +22,7 @@ How to work here (branches, pull requests, what never goes in this public repo, 
 
 ## Build and test
 - `npm run check` runs lint, typecheck, the Node tests and the esbuild build into `dist`. It must pass before any deploy.
+- `npm run build:app` builds the phone app's edition into `dist-app` (`lib/edition.js`, set by `scripts/edition-define.mjs`): croquet only, as the launch plan ships it (bocce follows as an update to the same app), every file bundled, the rooms reached at the site's full address, and nothing counted. A bocce invite opened in it gives the seat back and points to the website. The room server answers the app's pages only from `APP_ORIGINS` in `netlify/lib/cors.mjs` (Capacitor's defaults: `capacitor://localhost`, `https://localhost`); change that list if the wrapper serves from elsewhere. `test/edition.test.js` holds it.
 - Local preview with online rooms working: `npm run dev` (`scripts/dev-server.mjs`, port 8888: the real room function with rooms kept in memory, this computer only).
 - To test two phones on one computer, open `http://127.0.0.1:8888` in one tab and `http://localhost:8888` in another: each address keeps its own saved seat. Use a private window for a third phone.
 - Stop the dev server when a test is done. A copy left running keeps the room function it started with, and the next test talks to it.

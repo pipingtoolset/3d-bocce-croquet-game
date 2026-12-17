@@ -3,6 +3,7 @@
 import { el } from './dom.js';
 import { heading, card, iconBtn, iconLine } from './screens.js';
 import { SHAFTS, BANDS, PATTERNS } from '../lib/profile.js';
+import { GAMES_ON } from '../lib/edition.js';
 
 export function shopScreen(view, ctx) {
   heading(view, 'Shop', 'Nothing is for sale today.');
@@ -17,7 +18,7 @@ export function shopScreen(view, ctx) {
   free.append(iconLine('check', 'Every mallet hits the same. Nothing here will ever change how a ball rolls.'));
 
   const gear = card('Free in Equipment now');
-  gear.append(el('p', null, `${SHAFTS.length} shaft colours and ${BANDS.length} band colours for your mallet, and ${PATTERNS.length} bocce ball patterns.`));
+  gear.append(el('p', null, `${SHAFTS.length} shaft colours and ${BANDS.length} band colours for your mallet${GAMES_ON.includes('bocce') ? `, and ${PATTERNS.length} bocce ball patterns` : ''}.`));
   gear.append(iconBtn('m-btn m-btn-blue', 'equipment', 'Open Equipment', () => ctx.shell.show('equipment')));
   view.append(club, free, gear);
 }

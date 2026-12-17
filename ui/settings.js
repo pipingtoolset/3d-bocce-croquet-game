@@ -3,6 +3,8 @@
 import { el, btn } from './dom.js';
 import { heading, card, iconBtn, choices } from './screens.js';
 import { setSetting } from '../lib/profile.js';
+import { GAMES_ON } from '../lib/edition.js';
+import { BRAND } from '../lib/brand.js';
 
 const HOW = {
   croquet: ['Run the nine wickets in order, out to the far stake and back to the home stake: 14 wickets in all.',
@@ -45,7 +47,7 @@ export function settingsScreen(view, ctx) {
   phone.append(toggle('Count this phone', 'Helps us see how many people play: once a day this phone says it opened the game, and that it played, with a random number and no name. Off sends nothing.', st.count, v => set('count', v)));
 
   const how = card('How to play');
-  for (const id of ['croquet', 'bocce']) {
+  for (const id of GAMES_ON) {
     const d = el('details', 's-how'), ul = el('ul'); d.append(el('summary', null, id === 'croquet' ? 'Croquet' : 'Bocce'));
     for (const line of HOW[id]) ul.append(el('li', null, line));
     d.append(ul); how.append(d);
@@ -53,7 +55,7 @@ export function settingsScreen(view, ctx) {
   how.append(el('p', 'm-muted', 'In a match, the menu button at the top right has the full guide for the court you are on.'));
 
   const about = card('About');
-  about.append(el('p', null, 'BackYard Bocce & Croquet'), el('p', 'm-muted', ctx.credits), el('p', 'm-muted', `Version ${ctx.version}`));
+  about.append(el('p', null, BRAND.name), el('p', 'm-muted', ctx.credits), el('p', 'm-muted', `Version ${ctx.version}`));
   const lic = /** @type {HTMLAnchorElement} */ (el('a', 's-link', 'Licences')); lic.href = 'licenses.html'; about.append(lic);
 
   const data = card('Saved on this phone');

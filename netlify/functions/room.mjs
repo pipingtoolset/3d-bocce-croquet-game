@@ -2,6 +2,7 @@
 // which takes a tiny store adapter so tests can run it in memory.
 import { webcrypto as crypto } from 'node:crypto';   // not a global on every Node runtime Netlify may pick
 import { getStore } from '@netlify/blobs';
+import { withCors } from '../lib/cors.mjs';
 import { cleanCourt } from '../../sims/common/courts.js';   // the courts each game can be played on (bundled in)
 import { CROQUET_VERSION } from '../../sims/common/version.js';   // the croquet rules this build plays
 import { dayOf, storeFor } from '../../lib/tally.js';
@@ -359,6 +360,7 @@ export function blobsAdapter() {
   };
 }
 
-export default async (req) => handle(req, blobsAdapter(), Date.now(), (key) => getStore(storeFor(req.url)).set(key, '1'));
+// the phone app's pages live inside the app, not on the site: it may read the answers (netlify/lib/cors.mjs)
+export default async (req) => withCors(req, () => handle(req, blobsAdapter(), Date.now(), (key) => getStore(storeFor(req.url)).set(key, '1')));
 
 export const config = { path: '/api/room' };
