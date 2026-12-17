@@ -4,6 +4,7 @@ import { el, btn } from './dom.js';
 import { heading, card, iconBtn, choices } from './screens.js';
 import { setSetting } from '../lib/profile.js';
 import { GAMES_ON } from '../lib/edition.js';
+import { BRAND } from '../lib/brand.js';
 
 const HOW = {
   croquet: ['Run the nine wickets in order, out to the far stake and back to the home stake: 14 wickets in all.',
@@ -54,7 +55,7 @@ export function settingsScreen(view, ctx) {
   how.append(el('p', 'm-muted', 'In a match, the menu button at the top right has the full guide for the court you are on.'));
 
   const about = card('About');
-  about.append(el('p', null, 'BackYard Bocce & Croquet'), el('p', 'm-muted', ctx.credits), el('p', 'm-muted', `Version ${ctx.version}`));
+  about.append(el('p', null, BRAND.name), el('p', 'm-muted', ctx.credits), el('p', 'm-muted', `Version ${ctx.version}`));
   const lic = /** @type {HTMLAnchorElement} */ (el('a', 's-link', 'Licences')); lic.href = 'licenses.html'; about.append(lic);
 
   const data = card('Saved on this phone');

@@ -21,6 +21,7 @@ import { shownNames, nameParts } from './lib/names.js';
 import { seatTag } from './sims/bocce/turn.js';
 import { matchStore, describeMatch } from './lib/localmatch.js';
 import { GAMES_ON, SITE, EDITION } from './lib/edition.js';
+import { BRAND } from './lib/brand.js';
 
 export const CREDITS = { author: 'Matthew Norris', contributors: ['Coop Da Scoop', 'MegaWattMatt'] };
 const ALL_GAMES = {
@@ -373,8 +374,8 @@ function lobbyScreen(v) {
     top.append(el('p', 'lede', seat === 0 ? 'Text this link to the people you want to play. They tap it, pick a player and they are in.' : `You are in. ${hostName} starts the match.`));
     const link = inviteLink(code);
     top.append(iconBtn('m-btn m-btn-blue', 'share', 'Send the invite', async () => {
-      const text = `Play ${g.name.toLowerCase()} with me on BackYard Bocce & Croquet. Room ${code}:`;
-      try { if (navigator.share) { await navigator.share({ title: 'BackYard Bocce & Croquet', text, url: link }); return; } } catch (err) { if (err && err.name === 'AbortError') return; }
+      const text = `Play ${g.name.toLowerCase()} with me on ${BRAND.name}. Room ${code}:`;
+      try { if (navigator.share) { await navigator.share({ title: BRAND.name, text, url: link }); return; } } catch (err) { if (err && err.name === 'AbortError') return; }
       try { await navigator.clipboard.writeText(`${text} ${link}`); notice = 'Invite copied. Paste it into a text.'; } catch { notice = `Share this link: ${link}`; }
       if (online && !game) renderLobby();
     }));
@@ -540,7 +541,7 @@ const hud = {
   /** It is this phone's turn: say so even if the player has looked away. */
   attention(text) {
     if (!document.hidden) return;
-    document.title = `${text} | BackYard Bocce & Croquet`;
+    document.title = `${text} | ${BRAND.name}`;
     try { if (navigator.vibrate && profile.get().settings.vibrate) navigator.vibrate(120); } catch { /* not allowed */ }
   },
   /**

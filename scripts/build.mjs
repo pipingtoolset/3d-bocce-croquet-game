@@ -3,6 +3,7 @@ import { build } from 'esbuild';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { STATIC_FILES } from './static-files.mjs';
 import { defineFor } from './edition-define.mjs';
+import { BRAND } from '../lib/brand.js';
 
 // `node scripts/build.mjs --app` builds the phone app's edition (croquet only, rooms by the site's full address, lib/edition.js)
 // into dist-app, for the store wrapper to bundle. Every file the game needs is in it: the app never loads the site by URL.
@@ -19,5 +20,5 @@ await mkdir(`${out}/licenses`, { recursive: true });
 await cp('lib/vendor/THREE-LICENSE.txt', `${out}/licenses/THREE-LICENSE.txt`);
 const html = await readFile(`${out}/index.html`, 'utf8');
 if (!html.includes('src="app.js"') || !html.includes('href="app.css"')) throw new Error('index.html no longer points at app.js and app.css');
-await writeFile(`${out}/build.txt`, `BackYard Bocce & Croquet${app ? ' (app edition: croquet)' : ''}\n`);
+await writeFile(`${out}/build.txt`, `${BRAND.name}${app ? ' (app edition: croquet)' : ''}\n`);
 console.log(`Built to ${out}/`);
