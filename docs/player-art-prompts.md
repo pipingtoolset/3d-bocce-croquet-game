@@ -49,4 +49,4 @@ If Matthew makes plain-lawn art of them like the other seven (the style block ab
 
 ## Mood faces
 
-`art\players\<look>-moods.webp` holds four faces of a player (happy, focused, shocked, laughing), each 180 px square, two across and two down. They are cut from Matthew's grid of faces. The third column of that grid (a man in a navy polo) is not in: his outfit matches no player's card.
+`art\players\<look>-moods.webp` holds four faces of a player (happy, focused, shocked, laughing), each 180 px square, two across and two down. They are cut from Matthew's grid of faces. The third column of that grid (a man in a navy polo) is not in: his outfit matches no player's card. Clara's sheet is cut from her four 2026-12-17 avatar PNGs (`avatars_transparent`): the file named `neutral` is her smile (happy), `focused`, `surprised` (shocked), and the one named `happy` is her laugh (laughing), each the top square of the picture on the same light grey (#e7e7e7) as the others.
