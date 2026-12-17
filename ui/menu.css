@@ -123,7 +123,8 @@ html.no3d .home{background:linear-gradient(180deg,#bfe3f7 0%,#e3f2fb 46%,#6db464
 .home .same summary,.home .same[open] summary{color:var(--ink)}
 .home .same summary::before{border-color:#b9cfbe;border-radius:8px}
 .home .notice{background:#fff8d9;color:#4a3b00;border-left:5px solid var(--sun);border-radius:10px}
-.home .still{border-left:5px solid var(--sun)}
+.home .still{background:#fffbea;color:var(--ink);border-left:5px solid var(--sun)}
+.home .still p:first-child{font-weight:800}
 .home .lobby{gap:10px;padding-top:16px}
 .home .lobby .lede{color:var(--soft);max-width:none}
 .home .code{color:var(--blue-d);text-shadow:0 2px 0 #fff}

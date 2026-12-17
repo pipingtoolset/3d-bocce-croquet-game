@@ -93,18 +93,22 @@ h1,h2,h3,p{margin:0}
 .score{display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
 .chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 8px;background:var(--glass);border:1px solid var(--line);border-radius:14px;font-size:13px}
 .chip i{width:10px;height:10px;border-radius:50%;background:var(--c);border:1.5px solid #fff}
-.chip-name{max-width:8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip-name{display:inline-flex;min-width:0;white-space:nowrap}
+.chip-name .nm,.turn-name .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip-name .nm{max-width:6.5em}
+.chip-name .tag,.turn-name .tag{flex:none;white-space:pre}
+.turn .turn-name{display:flex;min-width:0}
 .chip b{font:800 15px var(--font)}
 .chip small{color:var(--muted);font-size:11px}
 .chip .chip-tag{color:var(--text);font-weight:700}
 .pair{display:inline-flex}
 .pair .chip{padding:0 8px;border-radius:0}
-.pair .chip-name{max-width:5.5em}
+.pair .chip-name .nm{max-width:4.5em}
 .pair .chip:first-child{border-radius:14px 0 0 14px}
 .pair .chip:last-child{border-radius:0 14px 14px 0;padding-right:10px}
 .pair .chip+.chip{border-left:0}
 .toast{justify-self:center;max-width:min(92vw,520px);padding:8px 14px;background:rgba(255,255,255,.94);color:#15211a;border-radius:6px;font:700 14px/1.35 var(--font);text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.3)}
-.map{position:absolute;right:max(8px,var(--safe-r));top:calc(96px + var(--safe-t));width:118px;height:330px;max-height:calc(100% - 250px);background:var(--glass);border:1px solid var(--line);border-radius:6px;pointer-events:none}
+.map{position:absolute;right:max(8px,var(--safe-r));top:calc(var(--top-h,96px) + 6px);width:118px;height:330px;max-height:calc(100% - var(--top-h,96px) - 160px);background:var(--glass);border:1px solid var(--line);border-radius:6px;pointer-events:none}
 .bottom{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;justify-items:center;padding:0 max(10px,var(--safe-r)) calc(12px + var(--safe-b)) max(10px,var(--safe-l));pointer-events:none}
 .bottom>*{pointer-events:auto}
 .hint{max-width:min(92vw,460px);padding:6px 12px;background:var(--glass);border-radius:6px;font-size:13px;text-align:center;pointer-events:none}
@@ -136,6 +140,10 @@ h1,h2,h3,p{margin:0}
 .banner-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
 .banner-actions .act{flex:1}
 .banner{z-index:6}
+/* a shared phone changes hands: the next player's name, big, in their colour */
+.banner-box.handoff{border-top:6px solid var(--c,#ffd23c)}
+.banner-box.handoff h2{font-size:30px}
+.banner-box.handoff .cta{min-height:56px;font-size:20px}
 
 /* ---- the summary card at the end of a frame or a round: dark glass, gold trim, the leading side's colour glowing round it.
    On a phone held upright it sits in the top of the screen so the head of balls stays in view below it. ---- */
@@ -200,7 +208,7 @@ h1,h2,h3,p{margin:0}
 }
 @media (min-width:760px){.drawer{left:auto;top:0;width:380px;max-height:none;border-radius:0;border-top:0;border-left:2px solid var(--line)}.map{width:150px;height:400px}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
-@media (max-height:480px){.map{top:calc(56px + var(--safe-t));width:84px;height:84px;max-height:none}.hint{display:none}}
+@media (max-height:480px){.map{top:calc(var(--top-h,56px) + 4px);width:84px;height:84px;max-height:none}.hint{display:none}}
 
 /* ---- a moment worth stopping for (Brad and Cooper's dogs): a card that drops in over the play and goes by itself ---- */
 .pop{position:absolute;z-index:5;left:50%;bottom:calc(28px + var(--safe-b));transform:translateX(-50%);display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;width:min(92vw,400px);padding:14px 16px;background:#fff8e6;color:#2a1c10;border:3px solid #6b4423;box-shadow:0 14px 34px rgba(0,0,0,.45);pointer-events:none;animation:pop-in .45s cubic-bezier(.2,1.4,.4,1) both}

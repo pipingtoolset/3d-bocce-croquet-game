@@ -17,6 +17,9 @@ import { counter } from './lib/count.js';
 import { createShell } from './ui/shell.js';
 import { createHomeScene } from './ui/home3d.js';
 import { SCREENS } from './ui/screens.js';
+import { shownNames, nameParts } from './lib/names.js';
+import { seatTag } from './sims/bocce/turn.js';
+import { matchStore, describeMatch } from './lib/localmatch.js';
 
 export const CREDITS = { author: 'Matthew Norris', contributors: ['Coop Da Scoop', 'MegaWattMatt'] };
 const GAMES = {
@@ -54,6 +57,8 @@ function localCount() {
 /** The bot in a seat nobody took: a character from the cast, named as one. */
 const botPlayer = seat => { const look = AUTO_LOOKS[seat % AUTO_LOOKS.length]; return { name: `${LOOKS[look].name} (bot)`, look }; };
 const save = () => store.set('sf.setup', setup);
+// The match being played on this phone, saved after every scored shot so a reload or a closed tab carries on (lib/localmatch.js).
+const matches = matchStore((() => { try { return window.localStorage; } catch { return null; } })());
 const me = () => ({ name: cleanName(setup.players[0].name, ''), look: setup.players[0].look });   // a blank name is filled in by the room: Player 1, Player 2, ...
 // The player's gear, settings, record and recent friends (lib/profile.js): one record on this phone, never sent to a room.
 const profile = profileStore((() => { try { return window.localStorage; } catch { return null; } })());
@@ -168,6 +173,13 @@ function playScreen(v) {
     still.append(iconBtn('m-btn m-btn-blue', 'play', 'Rejoin your match', () => rejoin()), btn('link', 'Forget this match', () => { clearSeat(); renderHome(); }));
     stack.append(still);
   }
+  const kept = !away && matches.get();
+  if (kept) {   // a match on this phone that was interrupted (a reload, a call, the tab closed): carry it on or let it go
+    const d = describeMatch(kept), box = el('section', 'm-card still saved-match');
+    box.append(el('p', null, d.title), el('p', 'm-muted', d.line));
+    box.append(iconBtn('m-btn m-btn-blue', 'play', 'Carry on', () => carryOn()), btn('link', 'Discard this match', () => { matches.drop(); renderHome(); }));
+    stack.append(box);
+  }
   if (notice && !shell.sheetOpen) stack.append(noticeLine());
   if (joinCode) {
     const j = el('section', 'm-card invite'); j.append(el('h2', null, `You are invited to room ${joinCode}`));
@@ -183,7 +195,7 @@ function playScreen(v) {
     const tile = (cls, name, label, sub, onClick) => { const b = btn(`p-tile ${cls}`, null, onClick); b.append(icon(name, 'ico p-tile-ico'), el('b', null, label), el('small', null, sub)); tiles.append(b); };
     tile('t-croquet', 'croquet', 'Croquet', 'Nine wickets', () => openSetup('croquet'));
     tile('t-bocce', 'bocce', 'Bocce', 'First to 11', () => openSetup('bocce'));
-    tile('t-bots', 'bot', 'Practice', 'You v bots', startPractice);
+    tile('t-bots', 'bot', 'Croquet practice', 'You v bots', startPractice);   // practice is croquet only, whatever game is picked
     tile('t-join', 'join', 'Join', 'Got a code?', openJoin);
     stack.append(tiles);
   }
@@ -233,7 +245,8 @@ function openSetup(kind) {
       const dot = el('span', 'dot'); dot.style.background = color.hex;
       top.append(dot, nameInput(p, `Player ${i + 1} name`, DEFAULT_NAMES[i]), el('span', 'side', color.name)); rowP.append(top, lookPicker(p, `Player ${i + 1} character`, renderHome)); list.append(rowP);
     }
-    d.append(list, iconBtn('m-btn m-btn-white', 'phone', `Play ${g.name.toLowerCase()} on this phone`, startLocal)); body.append(d);
+    // the button says the size it starts, which is picked here and apart from the size of an online room
+    d.append(list, iconBtn('m-btn m-btn-white', 'phone', `Play ${g.name.toLowerCase()} on this phone · ${g.sizeLabel(n, teamsPicked())}`, startLocal)); body.append(d);
   }, () => { notice = ''; });
 }
 function openJoin() {
@@ -410,14 +423,19 @@ let toastTimer = 0, holdTimer = 0, drawerOpen = null, popTimer = 0, bumperGen = 
 const typing = e => e.target instanceof HTMLElement && !!e.target.closest('button,input,summary');
 
 const hud = {
-  turn(t) { ui.turn.hidden = !t; if (!t) return; ui.turn.textContent = ''; const d = el('span', 'dot'); d.style.background = t.color; ui.turn.append(d, el('b', null, t.name), el('span', null, t.detail)); },
+  turn(t) {
+    ui.turn.hidden = !t; if (!t) return; ui.turn.textContent = ''; const d = el('span', 'dot'); d.style.background = t.color;
+    // a long name is shortened, never the tag that tells two players of that name apart: "Christoph… (Red)"
+    const [who, tag] = nameParts(t.name), name = el('b', 'turn-name'); name.append(el('span', 'nm', who)); if (tag) name.append(el('span', 'tag', ` ${tag}`));
+    ui.turn.append(d, name, el('span', null, t.detail));
+  },
   score(items, sub) {
     ui.score.textContent = '';
     // optional on an item: pair (chips that share a number are drawn joined, in the order given) and tag (a short word after the value)
     let box = null, boxPair = null;
     for (const it of items) {
       const c = el('span', 'chip'); c.style.setProperty('--c', it.color); c.append(el('i'));
-      if (it.name) c.append(el('span', 'chip-name', it.name));
+      if (it.name) { const [who, tag] = nameParts(it.name), n = el('span', 'chip-name'); n.append(el('span', 'nm', who)); if (tag) n.append(el('span', 'tag', ` ${tag}`)); c.append(n); }
       c.append(el('b', null, String(it.value)));
       if (it.sub) c.append(el('small', null, it.sub));
       if (it.tag) c.append(el('small', 'chip-tag', it.tag));
@@ -454,6 +472,15 @@ const hud = {
       ui.actions.append(b);
     }
   },
+  /**
+   * A phone shared by people changes hands: { name, color, line, onReady }. The screen asks for the named player and waits
+   * for Ready, so nobody plays someone else's ball. Ready answers a finished tap only (a click), so the finger that dismisses
+   * it is not the start of a throw. Someone leaving an online match (banner) still wins over it.
+   */
+  handoff(h) {
+    hud.banner({ title: `Pass to ${h.name}`, lines: [h.line || ''], actions: [{ label: 'Ready', primary: true, onClick: () => { hud.banner(null); h.onReady(); } }] });
+    const box = $('.banner-box', ui.banner); if (box) { box.classList.add('handoff'); box.style.setProperty('--c', h.color || '#ffd23c'); }
+  },
   /** {value: power 0..1, loft?: 0..1 (a thin bar across the top), text} */
   power(p) { ui.power.hidden = !p; if (!p) return; ui.powerFill.style.width = `${Math.round(p.value * 100)}%`; ui.powerLoft.style.width = `${Math.round((p.loft || 0) * 100)}%`; ui.powerText.textContent = p.text; },
   banner(b) {
@@ -474,6 +501,7 @@ const hud = {
    *   rows: [{ name, color, value, note }], the score block; foot: a small line under it ("First to 11 wins")
    *   canvas: { draw(ctx, w, h), label, fromMap }: a picture drawn at the card's size (the croquet plan); fromMap: it grows out of the corner map
    *   seconds (default 5): the card goes by itself after that, or on Continue, Enter or Escape
+   *   hold: no countdown; the card waits for Continue (a phone shared by people). A touch or a scroll on a counting card holds it too
    *   sticky: no countdown, and actions: [{ label, primary, onClick }] in place of Continue (the match won)
    *   onDone(): called exactly once, when the countdown runs out or Continue is pressed.
    * hud.summary(null) takes the card down without calling onDone. Someone leaving an online match (hud.banner) always wins over it.
@@ -542,6 +570,8 @@ const hud = {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = TITLE; });
 
 // ---- the summary card (hud.summary): dark glass, gold trim, the leading side's colour glowing round it ----
+/** Online, a finger on a counting card gives the reader this many seconds more, once (see summaryOpen). */
+const READ_MORE = 10;
 /** @type {{card: HTMLElement, spec: any, done: boolean, timer: any, tick: any, ro: any, draw: (() => void)|null}|null} the card up now */
 let sum = null;
 /** The glow is the side's colour, lifted when that is near black (Black in croquet) so it still shows. */
@@ -597,13 +627,24 @@ function summaryOpen(spec) {
   /** @type {any} */ const s = { card, spec, done: false, timer: 0, tick: 0, ro: null, draw: null };
   if (spec.sticky) for (const a of spec.actions || []) act.append(btn(a.primary ? 'cta' : 'act', a.label, a.onClick));
   else {
-    const secs = Math.max(1, spec.seconds ?? 5), end = performance.now() + secs * 1000;
+    const secs = Math.max(1, spec.seconds ?? 5);
     const ring = el('div', 'sum-count'); ring.setAttribute('aria-hidden', 'true'); ring.style.setProperty('--secs', `${secs}s`);
     ring.innerHTML = '<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5"/><circle class="sum-left" cx="18" cy="18" r="15.5" pathLength="100"/></svg>';
     const num = el('b', null, String(secs)); ring.append(num);
     act.append(ring, btn('cta sum-go', 'Continue', () => summaryFinish(s)));
+    let end = performance.now() + secs * 1000;
     s.tick = setInterval(() => { num.textContent = String(Math.max(0, Math.ceil((end - performance.now()) / 1000))); }, 200);
     s.timer = setTimeout(() => summaryFinish(s), secs * 1000);
+    // a shared phone: no countdown, the card waits for Continue (spec.hold)
+    const hold = () => { if (s.done || !s.tick) return; clearTimeout(s.timer); clearInterval(s.tick); s.tick = 0; ring.remove(); };
+    // online: someone reading the card (a finger on it, or a scroll to the part below the fold) gets READ_MORE seconds more, once. Never
+    // longer: nothing is played on this phone, a bot's shot included, until the card closes, and the other phones may be waiting on it
+    const more = () => {
+      if (s.done || !s.tick) return;
+      end = Math.max(end, performance.now()) + READ_MORE * 1000; clearTimeout(s.timer); s.timer = setTimeout(() => summaryFinish(s), end - performance.now());
+      const arc = /** @type {SVGElement} */ (ring.querySelector('.sum-left')); if (arc) { arc.style.animation = 'none'; void ring.getBoundingClientRect(); arc.style.animation = `sum-count ${((end - performance.now()) / 1000).toFixed(1)}s linear forwards`; }
+    };
+    if (spec.hold) hold(); else { card.addEventListener('pointerdown', more, { once: true }); card.addEventListener('scroll', more, { once: true }); }
   }
   card.append(act); box.append(card); sum = s;
   if (cv) {
@@ -676,13 +717,18 @@ for (const b of document.querySelectorAll('[data-drawer]')) b.onclick = () => op
 ui.more.onclick = () => (drawerOpen ? closeDrawer() : openDrawer('scores'));
 $('#drawer-close').onclick = closeDrawer;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && drawerOpen) closeDrawer(); });
+// The corner map sits under the score chips however many rows they wrap to (four long names on a small phone): --top-h is the
+// height of the bar across the top, kept current as it changes.
+// (the chips and the row above them only: a toast under them comes and goes without moving the map)
+{ const row = $('.top-row', play), put = () => play.style.setProperty('--top-h', `${Math.ceil(Math.max(row.getBoundingClientRect().bottom, ui.score.getBoundingClientRect().bottom))}px`);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(put); ro.observe(row); ro.observe(ui.score); } window.addEventListener('resize', put); put(); }
 function paintMap() {
   const c = ui.map, r = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
   if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
   const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); if (data.mapDraw) data.mapDraw(g, w, h);
 }
 ui.mapBtn.onclick = () => { data.mapOn = !data.mapOn; ui.map.hidden = !data.mapOn; ui.mapBtn.setAttribute('aria-pressed', String(data.mapOn)); if (data.mapOn) paintMap(); };
-const leaving = () => !game || gone || game.phase === 'over' || confirm(!online ? 'Leave this match?'
+const leaving = () => !game || gone || game.phase === 'over' || confirm(!online ? 'Leave this match? It is saved: carry it on from the Play screen.'
   : online.room && online.room.game === 'croquet' ? 'Leave this match? A bot will play for you, and you can come back.' : 'Leave this match? The others cannot finish it without you.');
 const exit = () => (online ? leaveRoom() : quit());
 $('#btn-quit').onclick = () => { if (leaving()) exit(); };
@@ -693,10 +739,19 @@ function begin(kind, players, net, court, more = {}) {
   if (!ensureStage()) { notice = 'This browser cannot show the 3D view, so a match cannot start here.'; renderHome(); return; }
   hideMenus(); play.hidden = false; document.documentElement.classList.add('playing'); window.scrollTo(0, 0);
   stage.show(); stage.resize();
-  data.log = []; data.stats = []; hud.banner(null); hud.summary(null); hud.map(null); hud.pop(null); hud.bumper(null); closeDrawer(); ui.toast.hidden = true;
+  // nothing from the last match may show in this one, not even for a frame: its score, its turn, its buttons
+  data.log = []; data.stats = []; data.sub = ''; hud.score([]); hud.turn(null); hud.hint(''); hud.actions([]); hud.power(null);
+  hud.banner(null); hud.summary(null); hud.map(null); hud.pop(null); hud.bumper(null); closeDrawer(); ui.toast.hidden = true;
+  // the seat is who a player is; two players with the same name are told apart by their colour (lib/names.js)
+  const about = { game: kind, court: cleanCourt(kind, court), players: players.map(p => ({ name: p.name, look: p.look })), mode: kind === 'croquet' ? (more.mode === 'teams' ? 'teams' : 'race') : '', bots: kind === 'croquet' ? more.bots || [] : [] };
+  const tags = players.map((p, i) => (kind === 'bocce' ? seatTag(i, players.length >= 4 ? 4 : 2) : COLORS[i].name));
+  players = shownNames(players.map(p => p.name), tags).map((name, i) => ({ ...players[i], name }));
+  // a match on this phone alone is saved as it goes (a room keeps an online one); a new one takes the old one's place
+  const local = !net, keep = local ? { handoff: true, onSave: snap => matches.put(about, snap), resume: more.resume || null } : {};
+  if (local && !more.resume) matches.drop();
   const people = players.length - (kind === 'croquet' ? new Set(more.bots || []).size : 0);
   const seats = net ? net.mine : [0];   // the seats this phone's player holds: their own online, the first on a shared phone
-  const o = { stage, hud, players, net, onExit: exit, court: cleanCourt(kind, court), onResult: r => noteResult(r, seats, court, people) };
+  const o = { stage, hud, players, net, onExit: exit, court: cleanCourt(kind, court), ...keep, onResult: r => { if (local) matches.drop(); noteResult(r, seats, court, people); } };
   game = kind === 'bocce' ? createBocce({ ...o, mode: players.length >= 4 ? 4 : 2, pattern: { teams: [...new Set(seats.map(i => i % 2))], id: profile.get().gear.pattern } }) : createCroquet({ ...o, mode: more.mode === 'teams' ? 'teams' : 'race', bots: more.bots || [], mallet: { seats, ...malletColors(profile.get()) } });
   window.__game = game; window.__stage = stage;   // test hooks
   count.hit('play');
@@ -707,6 +762,11 @@ function begin(kind, players, net, court, more = {}) {
  * more, for croquet: { mode: 'teams', bots: [1, 3] } (a race with no bots without it).
  */
 window.__play = (kind, players, court, more) => { if (game) { game.dispose(); game = null; } begin(kind, players, null, court, more); };
+/** Carry on the match saved on this phone, from the lie after its last scored shot. */
+function carryOn() {
+  const r = matches.get(); if (!r) { renderHome(); return; }
+  begin(r.game, r.players, null, r.court, { mode: r.mode, bots: r.bots, resume: r.snap });
+}
 function startLocal() {
   const n = localCount(), people = setup.players.slice(0, n).map((p, i) => ({ name: cleanName(p.name, DEFAULT_NAMES[i]), look: p.look }));
   if (!teamsPicked()) return begin(setup.game, people, null, setup.court[setup.game], { mode: 'race' });
@@ -735,7 +795,7 @@ function startOnline() {
 }
 function quit() {
   if (game) { game.dispose(); game = null; window.__game = null; }
-  hud.actions([]); hud.power(null); hud.hint(''); hud.turn(null); hud.summary(null); hud.pop(null); hud.bumper(null); closeDrawer(); document.title = TITLE;
+  hud.actions([]); hud.power(null); hud.hint(''); hud.turn(null); hud.score([]); hud.banner(null); hud.summary(null); hud.pop(null); hud.bumper(null); closeDrawer(); document.title = TITLE;
   if (location.hash === '#play') history.replaceState(null, '', location.pathname + location.search);
   showMenus(); if (shell.current !== 'play') shell.show('play'); else renderHome();
 }

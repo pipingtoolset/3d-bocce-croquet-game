@@ -39,7 +39,10 @@ How to work here (branches, pull requests, what never goes in this public repo, 
 - The page opens on the menus (`#home`), bright, over the live 3D yard. `ui/shell.js` draws the top bar (your face and name, the settings gear), the screen in view and the five tabs fixed along the bottom: Shop, Equipment, Play, Leaders, Social. Styles are in `ui/menu.css`, scoped to `.home`; the match HUD keeps its dark glass.
 - One 3D view for the whole app (`Stage` in `#stage`). Behind the menus it shows the home scene (`ui/home3d.js`): the player's own look standing in Coop's backyard with a mallet, idling at about 30 frames a second. `html.menu` hides the match HUD. A match throws the home scene away and builds its own yard; leaving a match builds it again.
 - A browser that cannot make the 3D view gets `html.no3d`: a painted lawn and the player's hero art. `?no3d` in the address forces it, for testing.
-- Play screen: PLAY opens the New game sheet (game, court, mode) and its button starts a room to invite friends. Four tiles: Croquet and Bocce open the same sheet on that game, Practice starts a croquet Teams match against bots on this phone, Join asks for a room code. Sharing one phone is inside the sheet, closed by default. A phone that has never picked a game starts on croquet.
+- Play screen: PLAY opens the New game sheet (game, court, mode) and its button starts a room to invite friends. Four tiles: Croquet and Bocce open the same sheet on that game, Croquet practice starts a croquet Teams match against bots on this phone (practice is croquet only, whatever game is picked), Join asks for a room code. Sharing one phone is inside the sheet, closed by default, and its start button names the size it starts ("· 1 v 1"), which is picked apart from the size of an online room. A phone that has never picked a game starts on croquet.
+- A match on this phone alone (shared or practice) is saved in `sf.match` (`lib/localmatch.js`) after every scored shot and every change of ends, never mid-roll. The Play screen then shows Carry on and Discard. Points are added once, as the last ball of a frame is scored: a reload during the frame card or the walk shows the result again and never scores it twice. Winning, Discard or starting another local match removes it; leaving keeps it. `cleanMatch` drops a record that is old, edited or cut short. Online matches are kept by the room, not here. `test/localmatch.test.js` holds it, with the December 17 playtest's frame-scoring fixture.
+- Players who share a name (case and spaces aside, a blank shown as "Player 1" included) are shown with their colour everywhere: "Player 1 (Red)" (`lib/names.js`, applied in `begin()` in `app.js`). The seat is the player; the name is only how they are shown. A long name shortens on screen, its tag never does.
+- A phone shared by people asks "Pass to <name>" and waits for Ready whenever the player changes (`handoff` in both games, `hud.handoff`), and the summary cards wait for Continue instead of counting down. Online they count down as before; a touch or a scroll on a card adds 10 seconds once (`READ_MORE`), never more, because nothing on that phone is played, a bot's shot included, until it closes.
 - The lobby, an invite (`?join=CODE`) and "finding your match" are all drawn on the Play screen. Tapping your name opens the sheet for your name and player.
 - The menus never show a currency, a loot bag, a stat upgrade, a price or a stranger to play. Decided 2026-12-15; what a purchase unlocks is not settled.
 - The version shown in Settings is `APP_VERSION` in `sims/common/version.js`; `test/version.test.js` keeps it equal to `package.json`.
@@ -50,6 +53,7 @@ How to work here (branches, pull requests, what never goes in this public repo, 
   - 1 v 1 or 2 v 2 (two balls each), in-ball / out-ball turn order, first to 11.
   - The frame winner throws the pallino from the other end.
   - Loft builds while the finger holds the power steady after setting it.
+  - The turn banner keeps who throws next apart from who holds the point: "Pass to Red · 3 balls left · Green has the point". "Throw again" is for the same thrower only; a team-mate taking over is a pass (`sims/bocce/turn.js`).
   - A ball that clears the boards is out of play.
 - **Croquet:**
   - Nine wickets on a graded lawn. Eight colours in turn order: Blue, Red, Black, Yellow, Green, Orange, Purple, Pink.
@@ -152,6 +156,7 @@ How to work here (branches, pull requests, what never goes in this public repo, 
 - Keep the camera out of fences, houses, posts and trees: `CAMERA_BOX` and `CANOPY` in the croquet scene, `POST_X` in the bocce scene.
 
 ## Not verified yet
+- The shared-phone handoff (Pass to, Ready), Carry on after a reload, and the summary cards waiting for Continue, on a real iPhone. Checked in the desktop preview at 390 x 844, 320 x 568 and 568 x 320.
 - The bocce ball pattern on a real phone (how it reads at court distance), and that a match against bots alone stays out of the record (the rule was read in the code, not played through).
 - Croquet: the first-game guide on a real phone (whether the longer hint lines read well above the buttons on a small iPhone, and that a phone on its side, where the hint line is hidden, simply gets no hint tips).
 - The 3D view coming back on a real iPhone that dropped it under memory pressure. In the desktop preview a forced loss and restore drew the same picture again in both games.

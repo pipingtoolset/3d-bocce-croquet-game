@@ -10,6 +10,7 @@ import * as shellYard from './scene.js';
 import * as turfYard from './scene-turf.js';
 import { cleanCourt, courtOf } from '../common/courts.js';
 import { TEAMS, frameSummary } from './summary.js';
+import { turnLine, turnWords } from './turn.js';
 
 export { TEAMS };
 const AIM_MAX = 24, STAND_BACK = 0.95, BX = 0.18, FOOT = 0.11;
@@ -45,8 +46,11 @@ export function poseThrower(f, { rp, d, yaw, o, pull }) {
 
 /**
  * net: null to play on this device, or { mine: [seat, ...], send(event) } when the other players are on their own phones.
+ * On one phone shared by everyone: handoff (true) stops at every change of thrower until the next one taps Ready (hud.handoff);
+ * onSave(snapshot) is told the match each time a throw has been scored or the players change ends, and resume (such a
+ * snapshot) carries a saved match on from there (lib/localmatch.js). The summary card waits for Continue (hold).
  */
-export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 4 : 2, onExit, net = null, court: courtId = '', onResult = null, pattern = null }) {
+export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 4 : 2, onExit, net = null, court: courtId = '', onResult = null, pattern = null, handoff = false, onSave = null, resume: saved = null }) {
   // pattern: { teams: [0 | 1, ...], id }: the pattern this phone's player picked, worn by their side's balls on this phone only (looks, never play)
   const teamBall = team => { const b = ballMesh(R, TEAMS[team].hex); return pattern && pattern.teams.includes(team) ? patternBall(b, pattern.id, TEAMS[team].hex) : b; };
   // the court: its surface sets the ball physics (court.js) and its yard the scene
@@ -56,6 +60,8 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
   const S = stage.scene, clock = new Clock(), root = new THREE.Group(); S.add(root);
   let m = rules.newMatch({ mode, names: players.map(p => p.name) });
   let world = makeWorld();
+  /** The thrower the phone was last handed to (shared phone): a new thrower takes it with Ready first. -1: ask whoever is next. */
+  let holder = saved ? -1 : null;
   let phase = 'idle';            // aim | throw | roll | pause | summary | walk | wait | over
   /** @type {any[]} */ const queue = [];
   let shot = null, playing = null;
@@ -139,8 +145,8 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
     if (!m.turn) hud.turn(null);
     if (m.turn) {
       const p = m.players[m.turn.player], t = TEAMS[p.team];
-      const what = m.phase === 'pallino' ? 'Throw the pallino' : m.inTeam === null ? 'Your throw' : m.inTeam === p.team ? 'IN · throw again' : 'OUT · get inside';
-      hud.turn({ name: net && mine(p.id) ? `${p.name} (you)` : p.name, color: t.hex, detail: what });
+      // what to do next, kept apart from who holds the point (sims/bocce/turn.js): "Pass to Red · 3 balls left · Green has the point"
+      hud.turn({ name: net && mine(p.id) ? `${p.name} (you)` : p.name, color: t.hex, detail: turnLine(m, !net, handoff && holder === m.turn.player) });
     }
     yard.board.set({ names: m.mode === 2 ? m.players.map(p => p.name) : TEAMS.map(t => t.name), colors: TEAMS.map(t => t.hex), score: m.score, line: m.phase === 'over' ? 'Final' : `Frame ${m.frame} · first to ${m.target}` });
     const rows = m.players.map(p => ({ name: p.name, color: TEAMS[p.team].hex, cells: [m.mode === 4 ? TEAMS[p.team].name : '', `${m.perPlayer - m.thrown[p.id]} of ${m.perPlayer} balls left`] }));
@@ -173,6 +179,14 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
   }
   function beginTurn() {
     if (disposed) return;
+    if (handoff && hud.handoff && !net && m.turn && holder !== null && holder !== m.turn.player) {
+      const p = m.players[m.turn.player], w = turnWords(m);
+      phase = 'hand'; hideGuide(); hud.power(null); hud.actions([]); hud.hint(''); showThrower(); paint();
+      hud.handoff({ name: p.name, color: TEAMS[p.team].hex, line: [m.mode === 4 ? `${TEAMS[p.team].name} team` : '', m.phase === 'pallino' ? 'Throws the pallino' : w.left].filter(Boolean).join(' · '),
+        onReady: () => { if (disposed || phase !== 'hand') return; holder = m.turn.player; beginTurn(); } });
+      return;
+    }
+    if (m.turn) holder = m.turn.player;
     phase = 'aim'; pull = 0; drag = 0; nudge = 0; anim = null; loft = 0; press = null;
     const d = dirNow(), rp = releasePoint(d, 0);
     aim = m.phase === 'ball' && pallinoB ? clamp(headingOf((pallinoB.x - rp.x) * d, (pallinoB.z - rp.z) * d), -AIM_MAX, AIM_MAX) : 0;
@@ -217,6 +231,8 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
   }
   /** A throw made on this phone goes to the others with the lie it left. */
   const report = (line, toast) => { if (net) net.send({ ...shot, line, toast, after: snap() }); };
+  /** A shared-phone match is saved after every scored throw and change of ends, so a reload carries on from there (never mid-roll). */
+  const keep = () => { if (onSave && !net && !disposed) onSave(snap()); };
   function settled() {
     if (playing) { // someone else's throw, shown here: take their result as it stands
       const ev = playing; playing = null; applySnap(ev.after); hud.log(ev.line); hud.toast(ev.toast); paint();
@@ -231,12 +247,12 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
         hud.log('Pallino short or long: thrown again by the other team');
         world.balls = world.balls.filter(b => b !== pallinoB); pallinoB = null; pallinoM.visible = false;
         rules.pallinoThrown(m, { x: 0, z: 0 }, false);
-        report('Pallino short or long: thrown again by the other team', 'Pallino out of the zone. The other team throws it.');
+        report('Pallino short or long: thrown again by the other team', 'Pallino out of the zone. The other team throws it.'); keep();
         phase = 'pause'; clock.after(1.3, beginTurn); return;
       }
       rules.pallinoThrown(m, { x: pallinoB.x, z: pallinoB.z }, true);
       const along = dirNow() > 0 ? pallinoB.z - COURT.foul : COURT.len - COURT.foul - pallinoB.z;
-      hud.toast(`Pallino set ${ftIn(along)} out`); report(`${who.name} set the pallino ${ftIn(along)} out`, `Pallino set ${ftIn(along)} out`);
+      hud.toast(`Pallino set ${ftIn(along)} out`); report(`${who.name} set the pallino ${ftIn(along)} out`, `Pallino set ${ftIn(along)} out`); keep();
       phase = 'pause'; clock.after(0.9, beginTurn); return;
     }
     const before = m.inTeam, team = m.turn.team, mine = balls[balls.length - 1];
@@ -248,8 +264,11 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
     const line = mine.body.out ? `${who.name}: over the boards and out of play` : `${who.name}: ${ftIn(gap(mine))} from the pallino${hits ? ' after a knock' : ''}`;
     hud.log(line);
     let msg = line + '. ';
-    if (m.phase === 'ball') msg += m.inTeam === null ? 'Level: throw again.' : `${teamLabel(m.inTeam)} ${m.inTeam === team ? (before === team ? 'keeps' : 'takes') : 'still has'} the point.`;
-    hud.toast(msg); report(line, msg);
+    if (m.phase === 'ball') {
+      msg += m.inTeam === null ? 'Level.' : `${teamLabel(m.inTeam)} ${m.inTeam === team ? (before === team ? 'keeps' : 'takes') : 'still has'} the point.`;
+      const w = turnWords(m, !net); msg += ` ${w.act}${w.act === 'Throw again' ? '' : ` · ${w.left}`}.`;   // who throws next, said apart from the point
+    }
+    hud.toast(msg); report(line, msg); keep();
     watch(pallinoB); glide(0.8); paint();
     phase = 'pause';
     if (m.phase === 'ball') clock.after(2.0, beginTurn); else clock.after(2.0, frameOver);
@@ -276,7 +295,8 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
       return;
     }
     phase = 'summary';
-    hud.summary({ ...card, seconds: 5, onDone: () => { if (!disposed && phase === 'summary') walk(); } });
+    // on separate phones the card goes by itself, so nobody waits on anybody; on a shared phone it waits for Continue
+    hud.summary({ ...card, seconds: 5, hold: !net, onDone: () => { if (!disposed && phase === 'summary') walk(); } });
   }
   function clearBalls() {
     for (const b of balls) { root.remove(b.mesh); b.mesh.geometry.dispose(); }
@@ -285,12 +305,12 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
   function walk() {
     if (disposed || m.phase !== 'frameEnd') return;
     hud.summary(null); phase = 'walk'; figs.forEach(f => { f.root.visible = false; });
-    rules.nextFrame(m); clearBalls(); paint();
+    rules.nextFrame(m); clearBalls(); paint(); keep();
     hud.toast('Walking to the other end');
     behind(0); glide(2.4);
     clock.after(2.5, beginTurn);
   }
-  function rematch() { told = ''; hud.summary(null); clock.clear(); queue.length = 0; playing = null; anim = null; if (held && held !== pallinoM) root.remove(held); held = null; clearBalls(); m = rules.newMatch({ mode, names: players.map(p => p.name) }); hud.log('New match'); behind(0); glide(1.2); clock.after(1.2, beginTurn); }
+  function rematch() { told = ''; hud.summary(null); clock.clear(); queue.length = 0; playing = null; anim = null; if (held && held !== pallinoM) root.remove(held); held = null; clearBalls(); m = rules.newMatch({ mode, names: players.map(p => p.name) }); keep(); hud.log('New match'); behind(0); glide(1.2); clock.after(1.2, beginTurn); }
 
   // ---- playing with people on other phones: every throw travels as its aim, its power and the lie it left ----
   const snap = () => ({ m: JSON.parse(JSON.stringify(m)), balls: balls.map(b => ({ x: b.body.x, z: b.body.z, team: b.team, out: !!b.body.out })), pallino: pallinoB ? { x: pallinoB.x, z: pallinoB.z } : null });
@@ -383,7 +403,10 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
   hud.log(`Bocce: ${mode === 4 ? 'two against two, two balls each' : 'one against one, four balls each'}`);
   hud.log(`${place.name}: ${place.surface.toLowerCase()}, ${place.pace.toLowerCase()}`);
   behind(0); stage.goTo({ pos: cam.pos.toArray(), target: cam.tgt.toArray() }, { instant: true });
-  clock.after(0.2, beginTurn);
+  if (saved) { // a saved match carries on: the lie after the last throw scored, then whatever comes next (the summary again if the frame was over)
+    applySnap(saved); hud.log(`Carrying on: frame ${m.frame}, ${m.score[0]} to ${m.score[1]}`); paint(); behind(0); stage.goTo({ pos: cam.pos.toArray(), target: cam.tgt.toArray() }, { instant: true });
+    clock.after(0.2, resume);
+  } else clock.after(0.2, beginTurn);
 
   return {
     id: 'bocce', court, get state() { return m; }, get phase() { return phase; }, world: () => world,
@@ -394,6 +417,8 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
     /** Tests: throw without a finger. */
     throw(power, aimDelta = 0, l = 0) { release(power, aimDelta, l); },
     next() { if (m.phase === 'frameEnd' && phase !== 'walk') walk(); },
+    /** Tests: the next thrower takes the phone (the handoff's Ready). */
+    ready() { if (phase === 'hand') { holder = m.turn.player; beginTurn(); } },
     /** Tests: is the end-of-frame card holding the game? */
     get summary() { return phase === 'summary' || (phase === 'over' && m.phase === 'over'); },
     snapshot: snap,

@@ -31,8 +31,11 @@ const rad = d => d * Math.PI / 180;
  * reach the others as moves like anyone's. rng: where a bot's swing error comes from (numbers in [0, 1)).
  * memory: where the first-game guide (coach.js) remembers which tips this phone has seen. Left out: the browser's own
  * storage. null: no guide. It only changes what the hint line and the pop card say, never the match.
+ * On one phone shared by people: handoff (true) stops when the phone changes hands until the next player taps Ready
+ * (hud.handoff), and the round card waits for Continue. onSave(snapshot) is told the match after every shot is scored and
+ * resume (such a snapshot) carries a saved match on from there (lib/localmatch.js). Neither is used online.
  */
-export function createCroquet({ stage, hud, players, onExit, net = null, court: courtId = '', mode = 'race', bots = [], rng = Math.random, memory = undefined, onResult = null, mallet: ownMallet = null }) {
+export function createCroquet({ stage, hud, players, onExit, net = null, court: courtId = '', mode = 'race', bots = [], rng = Math.random, memory = undefined, onResult = null, mallet: ownMallet = null, handoff = false, onSave = null, resume: saved = null }) {
   // the court: its surface sets the ball physics and the grade (course.js) and its yard the scene
   const court = cleanCourt('croquet', courtId), place = courtOf('croquet', court), turf = court === 'turf';
   const { buildYard, MOOD, CAMERA_BOX, CANOPY = null, LAWN_LOOK = {}, LOOK_UP = 0 } = /** @type {any} */ (turf ? turfYard : backYard);
@@ -431,6 +434,10 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     if (!body(id)) world.add(id, x, z, R, MASS); else { const b = body(id); b.x = x; b.z = z; }
     showBall(id);
   }
+  /** The person the phone was last handed to (shared phone). -1 after a reload: whoever is up takes it with Ready. */
+  let holder = saved ? -1 : null;
+  /** A shared-phone match is saved after every scored shot (never mid-roll): a reload replays from the last lie. */
+  const keep = () => { if (onSave && !net && !disposed) onSave(snap()); };
   /** Whatever comes next: the win, the choice after a hit, the next shot, or waiting for someone else's. */
   function proceed(first = true) {
     if (disposed) return;
@@ -448,6 +455,15 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     const dog = rules.dogMess(s, looks, court);   // Brad, Coop's backyard, his 3rd or 13th turn: the turn is lost before a shot
     if (isBot(s.turn)) return !drivesBots() ? wait() : dog ? mishap(null) : botTurn();   // a bot: this phone plays its turn, or the phone that does will send it
     if (!mine()) return wait();   // someone else's turn, on their own phone
+    // a phone shared by people: a new player takes it with Ready, so nobody plays someone else's ball
+    if (handoff && hud.handoff && !net && holder !== null && holder !== s.turn) {
+      phase = 'hand'; ghost(false); showStriker(false); aimLine.hide(); hud.power(null); hud.actions([]); hud.hint('');
+      const t = P(), mate = rules.partnerOf(s, s.turn);
+      hud.handoff({ name: shown(s.turn), color: COLORS[s.turn].hex, line: [`${colour(s.turn)} ball`, s.phase === 'choose' ? `Hit ${shown(s.pending.ball)}: choose` : rules.targetName(s), mate !== null ? `partner ${colour(mate)}` : ''].filter(Boolean).join(' · '),
+        onReady: () => { if (disposed || phase !== 'hand' || t !== P()) return; holder = s.turn; phase = 'pause'; proceed(first); } });
+      return;
+    }
+    holder = s.turn;
     if (s.phase === 'choose') { phase = 'choose'; showStriker(false); aimLine.hide(); hud.power(null); actions();
       const hit = s.pending.ball, o = body(hit); coach.hint('hit', `You hit ${COLORS[hit].name} (${shown(hit)}).`);
       if (o) glide(cameraFor(o, aim, 3), 0.7);
@@ -500,7 +516,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
       if (net && queue.some(e => isMove(e) || e.t === 'rematch' || (e.t === 'back' && e.seat === by))) { phase = 'wait'; paint(); pump(); return; }
       rules.forfeitTurn(s);
       const line = `${name} stepped in what Cooper's dogs left and loses the turn`; hud.log(line);
-      if (net) net.send({ t: 'forfeit', by, line, after: snap() });
+      if (net) net.send({ t: 'forfeit', by, line, after: snap() }); else keep();
     }
     phase = 'pause'; paint(); placeMark();
     clock.after(0.4, () => (roundDone(was) ? roundEnd(go) : go()));
@@ -601,7 +617,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     const line = `${name}: ${mph(struck)}${bits.length ? ' · ' + bits.join(' · ') : again ? ' · one shot left' : ' · turn over'}`;
     const toast = bits.length ? bits.join('. ') + '.' : (again ? `${name}: one shot left` : players.length === 1 ? 'Turn over. New turn: one shot' : `${shown(s.turn)} to play`);
     hud.log(line); hud.toast(toast);
-    if (net) net.send({ ...shot, line, toast, after: snap() });
+    if (net) net.send({ ...shot, line, toast, after: snap() }); else keep();
     phase = 'pause'; showStriker(false); paint(); placeMark();
     // the guide (presentation only, this phone's own player's shots only): a wicket run is spoken of at the next aim step; the
     // turn passing gets a card, when nobody on this phone is up next and neither the round card nor Brad's mishap is about to show
@@ -621,7 +637,9 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     if (disposed) return;
     phase = 'summary'; anim = null; botJob = null; showStriker(false); mark.visible = false; aimLine.hide(); hud.actions([]); hud.power(null); hud.hint(''); stage.invalidate();
     const card = roundSummary(s, world.balls), label = `Map of the lawn: ${card.rows.map(r => `${r.name} ${r.value}`).join(', ')}`;
-    const up = hud.summary({ ...card, canvas: { draw: (g, w, h) => drawPlan(g, 0, 0, w, h, true), label, fromMap: true }, seconds: 5,
+    // more than one person on this phone: the card waits for Continue, so everyone can read it before the phone moves on
+    const people = players.filter((p, i) => !isBot(i)).length;
+    const up = hud.summary({ ...card, canvas: { draw: (g, w, h) => drawPlan(g, 0, 0, w, h, true), label, fromMap: true }, seconds: 5, hold: !net && people > 1,
       onDone: () => { if (!disposed && phase === 'summary') { phase = 'pause'; then(); } } });
     if (!up) { phase = 'pause'; then(); return; }   // nothing on screen (someone left): carry on
     facesReady.then(() => up.redraw());
@@ -645,7 +663,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
   function rematch() {
     hud.banner(null); hud.summary(null); if (hud.bumper) hud.bumper(null); clock.clear(); queue.length = 0; playing = null; anim = null; botJob = null; for (const m of meshes) if (m) root.remove(m); meshes.fill(null);
     mish = null; poop.visible = false; bumped = false; told = ''; showStriker(false);
-    world = makeWorld(); s = newGame(); placing = null; earned = null; want = aim = 0; hud.log('New match'); proceed(true);
+    world = makeWorld(); s = newGame(); placing = null; earned = null; want = aim = 0; keep(); hud.log('New match'); proceed(true);
   }
 
   // ---- playing with people on other phones: every shot travels as its aim, its power and the lie it left ----
@@ -769,6 +787,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
   hud.log(`${place.name}: ${place.surface.toLowerCase()}, ${place.pace.toLowerCase()}`);
   hud.map(drawMap, { open: true });
   { const c = cameraFor(START, 0, 4); stage.goTo({ pos: c.pos.toArray(), target: c.tgt.toArray() }, { instant: true }); }
+  if (saved) { applySnap(saved); hud.log(`Carrying on: round ${roundOf()}, ${shown(s.turn)} to play`); }   // a saved match, from the lie after its last shot
   clock.after(0.2, () => proceed(true));
 
   return {
@@ -783,6 +802,8 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     /** Tests: put a ball somewhere on the lawn, bringing it into play if it is not yet. */
     put(id, x, z) { if (!s.players[id] || s.players[id].finished) return; s.players[id].inPlay = true; addBall(id, x, z); if (phase === 'aim') { replace(); refresh(true); } stage.invalidate(); },
     choose, snapshot: snap,
+    /** Tests: the next player takes the phone (the handoff's Ready). */
+    ready() { if (phase === 'hand') { holder = s.turn; phase = 'pause'; proceed(true); } },
     /** The first-game guide: coach.on (a tip is still to come), coach.seen, coach.skip(). */
     coach,
     /** Tests: is Brad's mishap playing? */
