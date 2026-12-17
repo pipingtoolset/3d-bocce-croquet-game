@@ -52,7 +52,7 @@ If something of this kind is already committed, stop and tell Matthew. Do not tr
 ## Phone app work (planned, not started)
 - The target is the App Store and Google Play, with the built `dist` folder bundled inside the app. The app never loads the live site by URL.
 - The web game stays free and complete. App work must not break it; both ship from the same code.
-- Rooms last 24 hours today. Longer games need new room storage; do not change where rooms are kept without Matthew.
+- A match waits 14 days for its next move (since 2026-12-17, still in Netlify Blobs: `netlify/lib/rooms.mjs`). Do not change where rooms are kept without Matthew.
 - iPhone limits to design for: sound starts only after a tap, the 3D view can be lost when the phone is short of memory and must recover, and saved state should not rely on the browser's own storage inside an app.
 - Nothing in this section is built yet. Do not describe any of it as done.
 

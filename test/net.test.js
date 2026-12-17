@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, saveSeat, loadSeat, clearSeat, Outbox } from '../lib/net.js';
+import { api, saveSeat, loadSeat, clearSeat, Outbox, RoomSession, pollDelay, QUIET_MS, ASLEEP_MS } from '../lib/net.js';
 import { CROQUET_VERSION } from '../sims/common/version.js';
 
 // the two browser things the room client touches, stood in for here
@@ -131,4 +131,50 @@ test('nothing more is sent once the phone has left the room', async () => {
   assert.deepEqual(o.tried, ['1 network']);
   assert.deepEqual(o.dropped, []);
   assert.equal(o.box.size, 0);
+});
+
+// ---- a match can last two weeks: a phone left open on it asks the room less and less often, until something happens ----
+test('asking the room slows down when it has been quiet, and a failure never asks faster than every 5 seconds', () => {
+  const MIN = 60 * 1000;
+  assert.equal(pollDelay({ idle: 0 }), 1200); assert.equal(pollDelay({ idle: QUIET_MS - 1 }), 1200);   // in play: as it always was
+  assert.equal(pollDelay({ idle: 0, hidden: true }), 4000);
+  assert.equal(pollDelay({ idle: QUIET_MS }), 4000); assert.equal(pollDelay({ idle: QUIET_MS, hidden: true }), 10000);
+  assert.equal(pollDelay({ idle: ASLEEP_MS }), 15000); assert.equal(pollDelay({ idle: 3 * 24 * 60 * MIN, hidden: true }), 60000);
+  assert.equal(pollDelay({ idle: 0, failed: true }), 5000); assert.equal(pollDelay({ idle: 0, hidden: true, failed: true }), 5000);
+  assert.equal(pollDelay({ idle: ASLEEP_MS, failed: true }), 15000);
+  // a tab left open and in view for a day: about 5,900 requests, where it was 72,000
+  let asked = 0; for (let t = 0; t < 24 * 60 * MIN; asked++) t += pollDelay({ idle: t });
+  assert.ok(asked > 5000 && asked < 6500, `${asked} requests in a day`);
+});
+test('a phone left on a quiet room asks every 15 seconds, and goes back to full speed on news, a move or a touch', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const keep = globalThis.fetch; let polls = 0, events = [];
+  globalThis.fetch = async (url, o) => {
+    if (!o.body) polls++;
+    return { ok: true, status: 200, json: async () => (o.body ? { seq: events.length, total: events.length + 1 } : { room: { code: 'ABCDE' }, events: events.slice(Number(/since=(\d+)/.exec(url)[1])), total: events.length }) };
+  };
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  /** Let that much time pass, a fifth of a second at a time. */
+  const pass = async (ms) => { for (let at = 0; at < ms; at += 200) { t.mock.timers.tick(200); await settle(); } };
+  const heard = [], session = new RoomSession({ code: 'ABCDE', seat: 0, token: 't', onEvents: evs => heard.push(...evs) });
+  try {
+    session.start(); await settle();
+    assert.equal(polls, 1);
+    await pass(12000); assert.ok(polls >= 10, `${polls} polls in the first 12 seconds`);   // in play: every 1.2 seconds
+    await pass(ASLEEP_MS);                                                                // nothing for half an hour
+    polls = 0; await pass(60000); assert.equal(polls, 4);                                 // every 15 seconds
+    // a touch on the screen: asked at once, then at full speed again
+    polls = 0; session.wake(); await settle(); assert.equal(polls, 1);
+    await pass(6000); assert.ok(polls >= 5, `${polls} polls after a touch`);
+    // quiet again, then news from the room does the same
+    await pass(ASLEEP_MS); events = [{ t: 'rematch', seat: 1 }];
+    await pass(15000); assert.deepEqual(heard, [{ t: 'rematch', seat: 1 }]);
+    polls = 0; await pass(6000); assert.ok(polls >= 4, `${polls} polls after news`);
+    // and so does a move made here
+    await pass(ASLEEP_MS); polls = 0;
+    await session.send({ t: 'rematch' }); await settle(); assert.ok(polls >= 1, 'a move did not wake the asking');
+    polls = 0; await pass(6000); assert.ok(polls >= 4, `${polls} polls after a move`);
+    // stopped: nothing more is asked
+    session.stop(); polls = 0; await pass(60000); assert.equal(polls, 0);
+  } finally { session.stop(); globalThis.fetch = keep; }
 });

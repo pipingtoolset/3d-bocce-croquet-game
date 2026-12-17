@@ -170,12 +170,12 @@ test('tokens never appear except the caller own from create/join', async () => {
   assert.ok(!JSON.stringify(j.body.room).includes(c.body.token));
 });
 
-test('rooms expire after 24 hours and are removed', async () => {
+test('a room nobody starts or joins is over after 3 days and is removed (the rest of a room\'s life: rooms.test.js)', async () => {
   const s = memStore();
   const c = await call(s, post({ op: 'create', game: 'bocce', seats: 2 }), 1000);
   const day = 24 * 60 * 60 * 1000;
-  assert.equal((await call(s, get(`code=${c.body.code}`), 1000 + day - 1)).status, 200);
-  const gone = await call(s, get(`code=${c.body.code}`), 1000 + day);
+  assert.equal((await call(s, get(`code=${c.body.code}`), 1000 + 3 * day - 1)).status, 200);   // well past the 24 hours a room used to last
+  const gone = await call(s, get(`code=${c.body.code}`), 1000 + 3 * day);
   assert.equal(gone.status, 404);
   assert.equal(s.m.has(c.body.code), false);
 });

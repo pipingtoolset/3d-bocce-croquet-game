@@ -26,7 +26,7 @@ export function socialScreen(view, ctx) {
 
   const how = card('How playing with friends works'), ol = el('ol', 's-steps');
   for (const line of ['Everyone plays from their own phone, wherever they are.', 'Start a game, then text the invite link or read out the five-character room code.',
-    'Take your turns when you can. You see each shot as it was played.', 'A room lasts 24 hours.']) ol.append(el('li', null, line));
+    'Take your turns when you can. You see each shot as it was played.', 'A match waits two weeks for the next shot, so nobody has to hurry. An invite nobody starts closes after 3 days.']) ol.append(el('li', null, line));
   how.append(ol);
   view.append(c, r, how);
 }
