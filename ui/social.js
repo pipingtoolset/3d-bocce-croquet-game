@@ -2,13 +2,13 @@
 // names of the people you played online lately (kept on this phone, lib/profile.js). No online status, no gifts, no
 // clubs, no strangers: the game does not know any of that, so it does not pretend to.
 import { el } from './dom.js';
-import { heading, card, iconBtn, dateOf, GAME_NAMES } from './screens.js';
+import { heading, card, iconBtn, dateOf, GAME_NAMES, picture } from './screens.js';
 
 export function socialScreen(view, ctx) {
   const friends = ctx.profile.get().friends;
   heading(view, 'Social', 'Play with friends, each on your own phone.');
 
-  const c = card('Invite friends');
+  const c = card(''); c.append(picture('invite'), el('h2', null, 'Invite friends'));
   c.append(el('p', null, 'Start a game and text the link. They tap it, pick a player and they are in.'));
   c.append(iconBtn('m-btn m-btn-green', 'share', 'Start a game and invite', ctx.playFriends), iconBtn('m-btn m-btn-white', 'join', 'Join with a code', ctx.joinWithCode));
 

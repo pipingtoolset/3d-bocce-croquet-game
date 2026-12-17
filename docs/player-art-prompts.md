@@ -25,7 +25,7 @@ Save each result as a PNG or JPG in `art\players\incoming\` in the repo folder, 
 
 ## Ari
 
-Added 2026-12-14. His two images in `art\players` (`ari-hero.webp`, `ari-card.webp`) are a plain stand-in drawing for now. Make his art the same way, from his photo (Cooper has it; keep the photo out of the repo), save it as `ari`, and set `HERO_CROP.ari` and `FACE_CROP.ari` in `lib\portraits.js` again once it is cropped.
+Added 2026-12-14. Done 2026-12-17: his card, hero and mood faces are Matthew's ChatGPT art (`C:\dev\game_content\chatgpt\`). The prompt below is how the first stand-in was replaced; keep it for a redraw. Make his art the same way, from his photo (Cooper has it; keep the photo out of the repo), save it as `ari`, and set `HERO_CROP.ari` and `FACE_CROP.ari` in `lib\portraits.js` again once it is cropped.
 
 > [style block] The person is Ari, a young boy with short sandy-blond hair. Build: a child, slim, far shorter than the reference character (about 4 ft 2 in), with a child's larger head for his body. Outfit: bright red short-sleeved polo shirt, untucked, no logo; charcoal grey track pants; white trainers. Pose: playing croquet, holding a child-size wooden croquet mallet with both hands in front of him, the head resting by a blue croquet ball, looking toward the viewer.
 

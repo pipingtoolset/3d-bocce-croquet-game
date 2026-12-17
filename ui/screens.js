@@ -22,6 +22,11 @@ export function heading(view, title, sub) {
 export function card(title, cls = '') {
   const c = el('section', `m-card ${cls}`.trim()); if (title) c.append(el('h2', null, title)); return c;
 }
+/** A picture across the top of a card (art/screens): decorative, so it says nothing to a screen reader. 3:2, loaded lazily. */
+export function picture(name) {
+  const im = /** @type {HTMLImageElement} */ (el('img', 's-pic')); im.src = `art/screens/${name}.webp`; im.alt = ''; im.width = 720; im.height = 480; im.loading = 'lazy'; im.decoding = 'async';
+  return im;
+}
 /** A button with a drawn icon in front of its words. */
 export function iconBtn(cls, name, text, onClick) { const b = btn(cls, null, onClick); b.append(icon(name), el('span', null, text)); return b; }
 /** A line with a drawn icon in front of it (not a button). */

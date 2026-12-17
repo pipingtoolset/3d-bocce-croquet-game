@@ -22,6 +22,7 @@
 .home .s-order .dot{width:22px;height:22px}
 
 /* ---- Shop: what is coming is a notice, not a button ---- */
+.s-pic{display:block;width:calc(100% + 32px);max-width:none;height:auto;aspect-ratio:3/2;object-fit:cover;margin:-16px -16px 2px;border-radius:18px 18px 0 0;background:#cfe6d2}
 .m-card.s-soon{background:rgba(255,255,255,.9);border:2px dashed #8fb59a;box-shadow:none}
 .s-tag,.s-pill{justify-self:start;padding:3px 10px;border-radius:999px;background:#eef2ef;color:#3d5646;font:800 12.5px/1.4 var(--font)}
 
