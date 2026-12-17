@@ -14,9 +14,11 @@
 // It knows a turn has one hit (once it is used, no ball is worth hitting) and that a hit is worth nothing
 // before its ball has run wicket 1 (USCA 5.3). After a hit it can lie, take a mallet head, send an opponent away with a
 // foot on (or with no foot, its own ball rolling on toward its wicket: a split), or send a stranded partner on its way.
+// It reads the grade of Coop's backyard as a person reads a putt: a shot at its wicket or a stake is aimed off by however
+// far the slope carries the ball (aimThrough).
 import { SEQ, WICKETS, STAKES, WICKET, R, makeWorld, reach } from './course.js';
 import { partnerOf, chooseAfterHit } from './rules.js';
-import { enter, placeAgainst, placeMalletHead, playMove } from './shots.js';
+import { enter, launch, placeAgainst, placeMalletHead, playMove } from './shots.js';
 
 /** @typedef {import('../common/world.js').World} World */
 /** @typedef {import('./shots.js').Move} Move */
@@ -66,6 +68,35 @@ function pullFor(metres, court) {
   return Math.max(MIN_PULL, hi);
 }
 
+const AIM_TRIES = 4, AIM_WITHIN = 0.003;   // it reads the slope up to 4 times, until the ball passes within 3 mm of the mark
+/**
+ * The aim that rolls a ball struck from `from` at pull p over the spot `to` (the middle of a wicket, or a stake) on this
+ * court. On the level that is straight at it. On a slope the ball bends downhill, so it tries the shot on the bare lawn (no
+ * wires, stakes or other balls) and turns its aim by however far to the side of the spot the ball went by, a few times over.
+ * @param {string} court @param {Spot} from @param {Spot} to @param {number} p
+ */
+export function aimThrough(court, from, to, p) {
+  const d = dist(from, to), ux = (to.x - from.x) / d, uz = (to.z - from.z) / d;
+  let a = headingTo(from, to);
+  for (let i = 0; i < AIM_TRIES; i++) {
+    const w = makeWorld(court); w.posts = []; w.add(0, from.x, from.z, R, 1);
+    launch(w, { by: 0, a, p, from });
+    const b = w.get(0); let side = null;
+    while (w.moving && w.time < 30) {
+      const px = b.x, pz = b.z; w.step();
+      const along = (b.x - from.x) * ux + (b.z - from.z) * uz;
+      if (along < d) continue;
+      // it has drawn level with the spot: how far to the side it goes by (positive: the way a larger aim turns it)
+      const back = (px - from.x) * ux + (pz - from.z) * uz, f = along > back ? (d - back) / (along - back) : 1;
+      side = (px + (b.x - px) * f - to.x) * uz - (pz + (b.z - pz) * f - to.z) * ux;
+      break;
+    }
+    if (side === null || Math.abs(side) < AIM_WITHIN) break;   // on the mark, or it stops short and there is nothing to read
+    a -= Math.atan2(side, d) / D2R;
+  }
+  return a;
+}
+
 /** What ball id is going for: the wicket or stake itself (at), and the spot it wants to lie on for it (a stake: the stake). */
 function goal(s, id) {
   const t = SEQ[s.players[id].next]; if (!t) return null;
@@ -85,11 +116,12 @@ function copyOf(world, court) {
 function plainShots(s, world, court, from) {
   const me = s.turn, g = goal(s, me), shots = [];
   const at = (to, extra) => ({ a: headingTo(from, to), p: pullFor(Math.max(0.1, dist(from, to) + extra), court) });
-  if (g && !g.dir) for (const e of PAST) shots.push(at(g.at, e));   // a stake: straight at it
+  const through = (to, extra) => { const p = pullFor(Math.max(0.1, dist(from, to) + extra), court); return { a: aimThrough(court, from, to, p), p }; };
+  if (g && !g.dir) for (const e of PAST) shots.push(through(g.at, e));   // a stake: at it, allowing for the slope
   else if (g) {
     const ahead = g.dir * (g.at.z - from.z), d = dist(from, g.at), angle = Math.atan2(Math.abs(g.at.x - from.x), ahead) / D2R;
     const room = (GAP * Math.cos(angle * D2R) - 2 * R) / 2;   // the play each side of the ball as it goes through
-    if (ahead > R && angle <= MAX_ANGLE && room / (d * Math.tan(PLAN_AIM_ERR * D2R)) >= MIN_CHANCE) for (const e of PAST) shots.push(at(g.at, e));
+    if (ahead > R && angle <= MAX_ANGLE && room / (d * Math.tan(PLAN_AIM_ERR * D2R)) >= MIN_CHANCE) for (const e of PAST) shots.push(through(g.at, e));
     else {   // no shot at the wicket from here: go and lie in front of it (or just to the side, if the wicket is in the way)
       const side = from.x < g.at.x ? -1 : 1;
       shots.push(at(g.spot, 0), at(g.spot, -0.12 * dist(from, g.spot)), at({ x: g.spot.x + side * 0.6, z: g.spot.z }, 0));

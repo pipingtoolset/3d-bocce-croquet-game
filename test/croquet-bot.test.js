@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeWorld, LAWN, R, WICKETS } from '../sims/croquet/course.js';
+import { makeWorld, LAWN, R, WICKETS, STAKES, SEQ } from '../sims/croquet/course.js';
 import { newMatch, partnerOf } from '../sims/croquet/rules.js';
 import { enter, playMove } from '../sims/croquet/shots.js';
 import { seeded, botMove, swingError, hitOdds, AIM_ERR, POWER_ERR, SPIN_ERR, MISHIT, MISHIT_ODDS } from '../sims/croquet/bot.js';
@@ -34,8 +34,10 @@ test('bots are about 10 percent less accurate than the old swing, on both courts
   const copy = (w, court) => { const c = makeWorld(court); for (const b of w.balls) c.add(b.id, b.x, b.z, b.r, b.m); return c; };
   const OLD = rng => ({ a: (rng() * 2 - 1) * 1.2, p: (rng() * 2 - 1) * 0.06, s: 0 });
   const made = { old: 0, now: 0 }; let tries = 0;
-  for (const court of ['yard', 'turf']) {
-    const s = newMatch({ count: 6, mode: 'teams' }), w = makeWorld(court), rng = seeded(101);
+  // four games on each court: one game alone reads anywhere from 0.87 to 0.96 (main on 2026-12-16: 0.950 from the first
+  // of these, 0.917 over twelve), so a change to which shots the bot plans could tip it out of the band on its own
+  for (const nth of [0, 1, 2, 3]) for (const court of ['yard', 'turf']) {
+    const s = newMatch({ count: 6, mode: 'teams' }), w = makeWorld(court), rng = seeded(101 + nth * 977);
     for (let n = 0; n < 70 && s.phase !== 'over'; n++) {
       const c = structuredClone(s), cw = copy(w, court), m0 = botMove(c, cw, court, () => 0.5);
       if (!m0.k) {
@@ -182,4 +184,65 @@ test('in doubles a bot never sends its partner, and sends a ball of the other si
   const { s, w } = doublesAfterHit(3);   // Yellow is on the other side
   const m = botMove(s, w, 'turf', seeded(1));
   assert.equal(m.k, 'foot'); assert.equal(m.o, 3);
+});
+
+// The backyard is graded (a cross-fall and low mounds), so a ball struck straight at a wicket or stake bends off line.
+// One ball alone on the lawn, at a spot, going for SEQ[next].
+function alone(court, next, at) {
+  const s = newMatch({ count: 2 }), w = makeWorld(court); enter(s, w, 0);
+  const b = w.get(0); b.x = at.x; b.z = at.z; s.players[0].next = next;
+  return { s, w };
+}
+const D2R = Math.PI / 180, MARKS = [...WICKETS, STAKES.start, STAKES.turn];
+const onLawn = p => Math.abs(p.x) < LAWN.half - 0.2 && p.z > 0.2 && p.z < LAWN.len - 0.2;
+/** No other wicket or stake within 0.3 m of the straight line from a to b. */
+function clearLine(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  return MARKS.every(p => {
+    if (p === b) return true;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)));
+    return Math.hypot(a.x + t * dx - p.x, a.z + t * dz - p.z) > 0.3;
+  });
+}
+/** Spots d m in front of every wicket and ang degrees off its line, with nothing in the way: [next, wicket, spot, label]. */
+function wicketSpots() {
+  const out = [];
+  for (const [k, t] of SEQ.entries()) {
+    if (t.type !== 'wicket') continue;
+    const wk = WICKETS.find(q => q.id === t.gate);
+    for (const d of [1, 2, 3]) for (const ang of [-20, 0, 20]) {
+      const at = { x: wk.x + d * Math.sin(ang * D2R), z: wk.z - t.dir * d * Math.cos(ang * D2R) };
+      if (onLawn(at) && clearLine(at, wk)) out.push([k, wk, at, `${t.gate} ${t.dir > 0 ? 'out' : 'home'}, ${d} m at ${ang} deg`]);
+    }
+  }
+  return out;
+}
+test('in the backyard a bot allows for the slope: lined up in front of any wicket, a perfect swing runs it', () => {
+  const spots = wicketSpots(), missed = [];
+  for (const [k, , at, label] of spots) {
+    const { s, w } = alone('yard', k, at);
+    if (playMove(s, w, botMove(s, w, 'yard', () => 0.5)).result.wickets !== 1) missed.push(label);
+  }
+  assert.ok(spots.length > 80, `${spots.length} spots`);
+  assert.deepEqual(missed, []);
+});
+test('in the backyard a bot allows for the slope when it shoots at a stake', () => {
+  const missed = []; let n = 0;
+  for (const post of /** @type {const} */ (['turn', 'start'])) {
+    const k = SEQ.findIndex(t => t.type === 'stake' && t.post === post), st = STAKES[post];
+    for (const d of [2, 3, 4]) for (let ang = 0; ang < 360; ang += 30) {
+      const at = { x: st.x + d * Math.sin(ang * D2R), z: st.z + d * Math.cos(ang * D2R) };
+      if (!onLawn(at) || !clearLine(at, st)) continue;
+      const { s, w } = alone('yard', k, at); n++;
+      if (playMove(s, w, botMove(s, w, 'yard', () => 0.5)).result.stake !== post) missed.push(`${post} stake, ${d} m at ${ang} deg`);
+    }
+  }
+  assert.ok(n > 20, `${n} spots`);
+  assert.deepEqual(missed, []);
+});
+test('on the level turf a bot still aims dead straight at its wicket', () => {
+  for (const [k, wk, at, label] of wicketSpots()) {
+    const { s, w } = alone('turf', k, at), m = botMove(s, w, 'turf', () => 0.5);
+    assert.equal(m.a, Math.atan2(wk.x - at.x, wk.z - at.z) / D2R, label);
+  }
 });
