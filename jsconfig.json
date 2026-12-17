@@ -1,4 +1,4 @@
 {
   "compilerOptions": { "checkJs": true, "allowJs": true, "noEmit": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "strict": false, "skipLibCheck": true },
-  "include": ["lib/tally.js", "lib/units.js", "sims/common/world.js", "sims/bocce/rules.js", "sims/bocce/court.js", "sims/croquet/rules.js", "sims/croquet/course.js", "sims/croquet/shots.js", "sims/croquet/bot.js", "sims/croquet/coach.js"]
+  "include": ["lib/tally.js", "lib/units.js", "sims/common/world.js", "sims/bocce/rules.js", "sims/bocce/court.js", "sims/croquet/rules.js", "sims/croquet/course.js", "sims/croquet/shots.js", "sims/croquet/bot.js", "sims/croquet/coach.js", "lib/names.js", "sims/bocce/turn.js", "lib/localmatch.js"]
 }
