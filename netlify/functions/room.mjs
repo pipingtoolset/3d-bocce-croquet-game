@@ -5,9 +5,9 @@ import { getStore } from '@netlify/blobs';
 import { cleanCourt } from '../../sims/common/courts.js';   // the courts each game can be played on (bundled in)
 import { CROQUET_VERSION } from '../../sims/common/version.js';   // the croquet rules this build plays
 import { dayOf, storeFor } from '../../lib/tally.js';
+import { expired, compact } from '../lib/rooms.mjs';   // how long a room lives, and how its record is kept small
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_BODY = 16 * 1024;
 const MAX_EVENT_BYTES = 8000;
 const MAX_EVENTS = 3000;
@@ -89,12 +89,12 @@ function isPlainObject(o) {
   return o !== null && typeof o === 'object' && !Array.isArray(o);
 }
 
-/** Read a live room; expired rooms are removed and reported missing. */
+/** Read a live room. One that is over (expiresAt in ../lib/rooms.mjs) is removed and reported missing, so nothing is ever written to it again. */
 async function load(store, code, now) {
   if (!/^[A-Z0-9]{5}$/.test(code)) return null;
   const rec = await store.read(code);
   if (!rec) return null;
-  if (now - rec.room.createdAt >= TTL_MS) {
+  if (expired(rec.room, now)) {
     await store.remove(code);
     return null;
   }
@@ -141,7 +141,7 @@ async function createRoom(body, store, now, tally) {
       return json(201, { code, seat: 0, token, room: publicRoom(room) });
     }
     const existing = await store.read(code);
-    if (existing && now - existing.room.createdAt >= TTL_MS) await store.remove(code);
+    if (existing && expired(existing.room, now)) await store.remove(code);
   }
   return fail(503, 'busy', 'Could not allocate a room code. Please try again.');
 }
@@ -151,6 +151,7 @@ async function joinRoom(body, store, now) {
   let token = '';
   let seat = -1;
   const res = await update(store, code, now, (room) => {
+    seat = -1;   // (a lost race runs this again)
     checkVersion(room, body.v);
     if (room.started) fail(409, 'started', 'That match has already started.');
     const taken = new Set(room.players.map((p) => p.seat));
@@ -164,6 +165,7 @@ async function joinRoom(body, store, now) {
     token = crypto.randomUUID();
     room.players.push({ seat, name: cleanName(body.name, seat), look: cleanLook(body.look), token });
     room.players.sort((a, b) => a.seat - b.seat);
+    room.touchedAt = now;   // the room waits for its start from the last person who joined
     return { body: (r) => ({ code, seat, token, room: publicRoom(r) }) };
   });
   return json(200, res);
@@ -190,6 +192,7 @@ async function startRoom(body, store, now, tally) {
       room.seats = room.players.length;
     }
     room.started = true;
+    room.touchedAt = now;   // the 14 days run from here until the first move
     began = `${room.game}-${room.players.length}`;
     return { body: (r) => ({ room: publicRoom(r) }) };
   });
@@ -257,6 +260,7 @@ async function sendEvent(body, store, now) {
     if (bots && ev.t === 'back') room.bots = bots.filter((s) => s !== me.seat);
     // seat, by and at are the server's word, whatever the phone sent
     room.events.push({ ...ev, ...(ev.t === 'stroke' || ev.t === 'throw' || ev.t === 'forfeit' ? { by } : {}), seat: me.seat, at: now });
+    compact(room);   // only the newest moves keep their picture of the match, so the record stays small however long the match is
     return { body: (r) => ({ seq: r.events.length - 1, total: r.events.length }) };
   });
   return json(200, res);
@@ -274,6 +278,7 @@ async function leaveRoom(body, store, now) {
   await update(store, code, now, (room) => {
     if (room.started) return { noWrite: true, body: () => ({}) };
     room.players = room.players.filter((p) => p.token !== body.token);
+    room.touchedAt = now;
     return { body: () => ({}) };
   });
   return json(200, { left: true });
@@ -330,7 +335,7 @@ export async function handle(request, store, now = Date.now(), put = null) {
   }
 }
 
-function blobsAdapter() {
+export function blobsAdapter() {
   const store = getStore({ name: 'rooms', consistency: 'strong' });
   return {
     async read(code) {
@@ -344,6 +349,12 @@ function blobsAdapter() {
     },
     async remove(code) {
       await store.delete(code);
+    },
+    /** Every room code in the store (the list comes in pages of 1000; this reads them all). For the daily clear-out. */
+    async keys() {
+      const out = [];
+      for await (const page of store.list({ paginate: true })) for (const b of page.blobs) out.push(b.key);
+      return out;
     },
   };
 }
