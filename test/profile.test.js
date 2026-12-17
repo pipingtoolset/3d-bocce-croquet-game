@@ -13,7 +13,7 @@ test('a new phone: version 1, the first of each gear list, vibration on, nothing
   const p = blankProfile();
   assert.equal(p.v, 1);
   assert.deepEqual(p.gear, { shaft: SHAFTS[0].id, bands: BANDS[0].id, pattern: PATTERNS[0].id });
-  assert.deepEqual(p.settings, { vibrate: true, motion: 'auto' });
+  assert.deepEqual(p.settings, { vibrate: true, motion: 'auto', count: true });
   assert.deepEqual(p.stats, { croquet: { played: 0, won: 0, wickets: 0 }, bocce: { played: 0, won: 0 }, streak: 0, best: 0 });
   assert.deepEqual(p.results, []); assert.deepEqual(p.friends, []);
   assert.ok(SHAFTS.length >= 5 && SHAFTS.length <= 6 && BANDS.length >= 5 && BANDS.length <= 6 && PATTERNS.length >= 5 && PATTERNS.length <= 6);
@@ -30,7 +30,7 @@ test('a damaged record keeps what is sound and mends the rest', () => {
     results: [result(), { game: 'chess', at: 1 }, null, { game: 'bocce' }, result({ game: 'bocce', winners: 'Ann', won: 'yes' })],
     friends: [{ name: '  Coop  ', game: 'bocce', at: 5 }, { name: '', at: 5 }, { name: 'Brad' }, 'Haus', { name: 'x'.repeat(80), game: 'golf', at: 6 }] });
   assert.deepEqual(p.gear, { shaft: 'navy', bands: BANDS[0].id, pattern: PATTERNS[0].id });
-  assert.deepEqual(p.settings, { vibrate: false, motion: 'auto' });
+  assert.deepEqual(p.settings, { vibrate: false, motion: 'auto', count: true });
   assert.deepEqual(p.stats.croquet, { played: 3, won: 3, wickets: 0 });   // never more won than played
   assert.deepEqual(p.stats.bocce, { played: 0, won: 0 });
   assert.equal(p.stats.best, 4);   // never less than the run it is on
@@ -92,7 +92,7 @@ test('gear and settings: a pick on the list is kept, anything else changes nothi
   assert.deepEqual(malletColors(p), { shaft: '#6b4423', bands: '#c9a23a' });
   assert.deepEqual(malletColors(null), { shaft: SHAFTS[0].hex, bands: BANDS[0].hex });
   p = setSetting(p, 'vibrate', false); p = setSetting(p, 'motion', 'on');
-  assert.deepEqual(p.settings, { vibrate: false, motion: 'on' });
+  assert.deepEqual(p.settings, { vibrate: false, motion: 'on', count: true });
   assert.equal(setSetting(p, 'motion', 'fast').settings.motion, 'on');
   for (const list of [SHAFTS, BANDS]) for (const c of list) assert.match(c.hex, /^#[0-9a-f]{6}$/);
 });
