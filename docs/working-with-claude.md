@@ -49,12 +49,12 @@ If something of this kind is already committed, stop and tell Matthew. Do not tr
 - When behaviour changes, update `CLAUDE.md` in the same pull request.
 - Headless tests cannot judge feel. Anything only a real finger can confirm goes in the "Not verified yet" list in `CLAUDE.md`, and you say so in your report.
 
-## Phone app work (planned, not started)
-- The target is the App Store and Google Play, with the built `dist` folder bundled inside the app. The app never loads the live site by URL.
+## Phone app work (started 2026-12-17: the app's web bundle only)
+- The target is the App Store and Google Play, with the app edition's build (`npm run build:app`, into `dist-app`) bundled inside the app. The app never loads the live site by URL.
 - The web game stays free and complete. App work must not break it; both ship from the same code.
 - A match waits 14 days for its next move (since 2026-12-17, still in Netlify Blobs: `netlify/lib/rooms.mjs`). Do not change where rooms are kept without Matthew.
 - iPhone limits to design for: sound starts only after a tap, the 3D view can be lost when the phone is short of memory and must recover, and saved state should not rely on the browser's own storage inside an app.
-- Nothing in this section is built yet. Do not describe any of it as done.
+- Built: the croquet-only app edition of the web bundle (`lib/edition.js`), and the room server's leave for the app's pages to read its answers (`netlify/lib/cors.mjs`). Not built and not chosen: the wrapper itself (the CORS list assumes Capacitor's default origins), push alerts, the paid unlock, haptics beyond vibrate, and app analytics. Do not describe those as done.
 
 ## How to report
 - First line: what changed and what the player will see.

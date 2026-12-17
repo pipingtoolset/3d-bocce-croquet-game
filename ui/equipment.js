@@ -4,6 +4,7 @@ import { el } from './dom.js';
 import { heading, card, choices, iconLine } from './screens.js';
 import { SHAFTS, BANDS, PATTERNS, setGear } from '../lib/profile.js';
 import { COLORS } from '../sims/croquet/course.js';
+import { GAMES_ON } from '../lib/edition.js';
 
 /** The mallet as picked, drawn flat: the shaft and the two bands on the head take the colours. */
 function malletPicture(shaft, bands) {
@@ -51,5 +52,5 @@ export function equipmentScreen(view, ctx) {
   const row = el('div', 's-order'); row.setAttribute('role', 'img'); row.setAttribute('aria-label', `The colours in turn order: ${COLORS.map(x => x.name).join(', ')}`);
   for (const x of COLORS) { const d = el('span', 'dot'); d.style.background = x.hex; row.append(d); }
   c.append(row, el('p', 'm-muted', `A croquet ball's colour is its place in the turn order (${COLORS.map(x => x.name).join(', ')}), so it is not yours to pick.`));
-  view.append(m, b, c);
+  view.append(...(GAMES_ON.includes('bocce') ? [m, b, c] : [m, c]));   // the phone app has no bocce yet (lib/edition.js)
 }

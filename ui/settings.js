@@ -3,6 +3,7 @@
 import { el, btn } from './dom.js';
 import { heading, card, iconBtn, choices } from './screens.js';
 import { setSetting } from '../lib/profile.js';
+import { GAMES_ON } from '../lib/edition.js';
 
 const HOW = {
   croquet: ['Run the nine wickets in order, out to the far stake and back to the home stake: 14 wickets in all.',
@@ -45,7 +46,7 @@ export function settingsScreen(view, ctx) {
   phone.append(toggle('Count this phone', 'Helps us see how many people play: once a day this phone says it opened the game, and that it played, with a random number and no name. Off sends nothing.', st.count, v => set('count', v)));
 
   const how = card('How to play');
-  for (const id of ['croquet', 'bocce']) {
+  for (const id of GAMES_ON) {
     const d = el('details', 's-how'), ul = el('ul'); d.append(el('summary', null, id === 'croquet' ? 'Croquet' : 'Bocce'));
     for (const line of HOW[id]) ul.append(el('li', null, line));
     d.append(ul); how.append(d);

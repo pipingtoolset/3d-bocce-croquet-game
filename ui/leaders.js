@@ -3,6 +3,7 @@
 // no other players' numbers here, because nobody's are known.
 import { el } from './dom.js';
 import { heading, card, iconBtn, dateOf, GAME_NAMES } from './screens.js';
+import { GAMES_ON } from '../lib/edition.js';
 
 const MODES = { teams: 'Teams', race: 'Race', doubles: 'Doubles', '1v1': '1 v 1', '2v2': '2 v 2' };
 /** "Ann won", "Blue and Black won". */
@@ -19,11 +20,11 @@ export function leadersScreen(view, ctx) {
   if (!played) {
     const c = card('No matches yet');
     c.append(el('p', null, 'Play a match and it shows up here.'));
-    c.append(iconBtn('m-btn m-btn-green', 'play', 'Play', () => ctx.shell.show('play')), iconBtn('m-btn m-btn-white', 'bot', 'Practice against bots', ctx.practice));
+    c.append(iconBtn('m-btn m-btn-green', 'play', 'Play', () => ctx.shell.show('play')), iconBtn('m-btn m-btn-white', 'bot', 'Croquet practice against bots', ctx.practice));
     view.append(c);
   } else {
     const rec = card('Your record');
-    for (const id of ['croquet', 'bocce']) {
+    for (const id of GAMES_ON) {
       const g = s[id], box = el('div', 's-game'), row = el('div', 's-stats');
       row.append(stat(g.played, 'played'), stat(g.won, 'won'));
       if (id === 'croquet') row.append(stat(s.croquet.wickets, s.croquet.wickets === 1 ? 'wicket run' : 'wickets run'));

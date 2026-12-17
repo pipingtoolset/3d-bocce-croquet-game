@@ -20,13 +20,16 @@ import { SCREENS } from './ui/screens.js';
 import { shownNames, nameParts } from './lib/names.js';
 import { seatTag } from './sims/bocce/turn.js';
 import { matchStore, describeMatch } from './lib/localmatch.js';
+import { GAMES_ON, SITE, EDITION } from './lib/edition.js';
 
 export const CREDITS = { author: 'Matthew Norris', contributors: ['Coop Da Scoop', 'MegaWattMatt'] };
-const GAMES = {
+const ALL_GAMES = {
   bocce: { name: 'Bocce', blurb: 'Roll closest to the pallino. First to 11.', local: [2, 4], sizeLabel: n => (n === 2 ? '1 v 1' : '2 v 2') },
   // a Race of four is 2 v 2 doubles; in Teams the number is how many people share the phone (bots take the other balls)
   croquet: { name: 'Croquet', blurb: 'Nine wickets, partners set at the far stake. Bots fill the empty seats.', local: [1, 2, 3, 4], sizeLabel: (n, teams) => (n === 4 && !teams ? '2 v 2 doubles' : `${n} player${n === 1 ? '' : 's'}`) },
 };
+/** The games this build offers: both on the website, croquet alone in the phone app until bocce follows (lib/edition.js). */
+const GAMES = Object.fromEntries(Object.entries(ALL_GAMES).filter(([id]) => GAMES_ON.includes(id)));
 const DEFAULT_NAMES = ['Player 1', 'Player 2', 'Player 3', 'Player 4', 'Player 5', 'Player 6', 'Player 7', 'Player 8'];
 const TEAM_BALLS = [4, 6, 8];   // croquet Teams: how many balls a match can have
 const cleanName = (v, d) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 14) : d);
@@ -63,7 +66,7 @@ const me = () => ({ name: cleanName(setup.players[0].name, ''), look: setup.play
 // The player's gear, settings, record and recent friends (lib/profile.js): one record on this phone, never sent to a room.
 const profile = profileStore((() => { try { return window.localStorage; } catch { return null; } })());
 /** Counts that this phone opened the game and that it played, once a day each, with nothing about who is holding it (lib/count.js). */
-const count = counter({ storage: (() => { try { return window.localStorage; } catch { return null; } })(), allowed: () => profile.get().settings.count });
+const count = counter({ storage: (() => { try { return window.localStorage; } catch { return null; } })(), allowed: () => EDITION === 'web' && profile.get().settings.count });   // the phone app counts nothing until Matthew and Cooper decide how (store analytics, privacy forms)
 /** Put the profile to work: the Reduce motion setting, and the mallet and the idle of the figure in the yard. */
 function applyProfile() {
   const p = profile.get(); setCalm(p.settings.motion === 'on'); if (!p.settings.count) count.forget();
@@ -194,7 +197,7 @@ function playScreen(v) {
     const tiles = el('div', 'p-tiles');
     const tile = (cls, name, label, sub, onClick) => { const b = btn(`p-tile ${cls}`, null, onClick); b.append(icon(name, 'ico p-tile-ico'), el('b', null, label), el('small', null, sub)); tiles.append(b); };
     tile('t-croquet', 'croquet', 'Croquet', 'Nine wickets', () => openSetup('croquet'));
-    tile('t-bocce', 'bocce', 'Bocce', 'First to 11', () => openSetup('bocce'));
+    if (GAMES.bocce) tile('t-bocce', 'bocce', 'Bocce', 'First to 11', () => openSetup('bocce'));
     tile('t-bots', 'bot', 'Croquet practice', 'You v bots', startPractice);   // practice is croquet only, whatever game is picked
     tile('t-join', 'join', 'Join', 'Got a code?', openJoin);
     stack.append(tiles);
@@ -307,6 +310,8 @@ async function joinRoom(code) {
   busy = false; if (!game) renderHome();
 }
 function enterRoom({ code, seat, token, room, left }) {
+  // a friend's room for a game this build does not have (a bocce room, in the croquet-first phone app): give the seat back and say where to play it
+  if (room && !GAMES[room.game]) { if (!room.started) api.leave({ code, token }).catch(() => {}); clearSeat(); notice = `This app plays croquet. Bocce comes in an update; play room ${code} at ${SITE.replace('https://', '')} for now.`; renderHome(); return; }
   // a croquet room made under other rules cannot be played from this phone: forget the seat and say so
   if (room && room.game === 'croquet' && room.v !== CROQUET_VERSION) { clearSeat(); notice = WHY['old-room']; renderHome(); return; }
   // a player who walked out stays marked as out until the room has heard that they are back (comeBack)
