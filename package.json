@@ -15,6 +15,7 @@
     "test": "node --test \"test/*.test.js\"",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev-server.mjs",
+    "stats": "node scripts/stats.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

@@ -105,6 +105,14 @@ How to work here (branches, pull requests, what never goes in this public repo, 
 - A match tells the shell who won through `onResult`, passed from `begin()` in `app.js` and called once a match by each game at its match-over point. Presentation only: no rule and no match state depends on it. An online result carries an id (room code and the match's count) so a match replayed after a reload is counted once. On a shared phone the record is the first player's.
 - The Reduce motion setting (`setCalm` in `ui/dom.js`, `html.calm`) does what the phone's own reduced-motion setting does: `reduceMotion()` answers for both.
 
+## Counting players
+- The site counts for itself; no other company is involved. `lib/tally.js` says what is kept: a phone opened the game, or started a match, at most once a day each (`lib/count.js`, `netlify/functions/count.mjs`), and a room was made, or its match started with so many people (`room.mjs`). A phone is a random number it made itself. Never add a name, a room code, an IP address or a device detail to a count.
+- Nothing is sent with the Settings switch "Count this phone" off, when the browser asks not to be tracked, or when the phone stores nothing. "Clear saved data" throws the number away.
+- Days are Kansas City days for every phone. Preview deploys count into their own store (`stats-preview`); the dev server only prints counts.
+- The site cannot read the counts back. The report runs on a computer signed in to Netlify: `npm run stats`, with `-- --from 2027-01-04 --to 2027-01-15` for a stretch of days and `-- --preview` for previews.
+- A player is a phone that started a match, against bots included. Next-day return is the share of new players who opened the game the day after their first match.
+- A count that fails or is slow never holds up a room.
+
 ## Players and art
 - Players: Polo, Shades, Cap, Brad, JBock, Haus and Ari. Their looks are defined in `lib/figure.js` (`LOOKS`), with heights and builds checked by `test/players.test.js`.
   - Brad is 3 in shorter, pudgy, with a backwards navy cap.

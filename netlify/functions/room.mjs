@@ -4,6 +4,7 @@ import { webcrypto as crypto } from 'node:crypto';   // not a global on every No
 import { getStore } from '@netlify/blobs';
 import { cleanCourt } from '../../sims/common/courts.js';   // the courts each game can be played on (bundled in)
 import { CROQUET_VERSION } from '../../sims/common/version.js';   // the croquet rules this build plays
+import { dayOf, storeFor } from '../../lib/tally.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const TTL_MS = 24 * 60 * 60 * 1000;
@@ -112,7 +113,7 @@ async function update(store, code, now, mutate) {
   return fail(409, 'busy', 'The room is busy. Please try again.');
 }
 
-async function createRoom(body, store, now) {
+async function createRoom(body, store, now, tally) {
   const game = body.game;
   if (!Object.hasOwn(SEAT_RULES, game)) fail(400, 'bad-game', 'Game must be bocce or croquet.');
   const croquet = game === 'croquet', mode = croquet && body.mode === 'teams' ? 'teams' : 'race';
@@ -136,6 +137,7 @@ async function createRoom(body, store, now) {
     };
     // etag null = create only; false means the code is taken (or expired-but-present: check).
     if (await store.write(code, room, null)) {
+      await tally(`made/${dayOf(now)}/${crypto.randomUUID()}`);
       return json(201, { code, seat: 0, token, room: publicRoom(room) });
     }
     const existing = await store.read(code);
@@ -167,9 +169,11 @@ async function joinRoom(body, store, now) {
   return json(200, res);
 }
 
-async function startRoom(body, store, now) {
+async function startRoom(body, store, now, tally) {
   const code = normCode(body.code);
+  let began = '';   // the match this call started (not one that was already on)
   const res = await update(store, code, now, (room) => {
+    began = '';
     const host = room.players.find((p) => p.seat === 0);
     if (!host || typeof body.token !== 'string' || host.token !== body.token) {
       fail(403, 'not-host', 'Only the host can start the match.');
@@ -186,8 +190,10 @@ async function startRoom(body, store, now) {
       room.seats = room.players.length;
     }
     room.started = true;
+    began = `${room.game}-${room.players.length}`;
     return { body: (r) => ({ room: publicRoom(r) }) };
   });
+  if (began) await tally(`room/${dayOf(now)}/${began}/${crypto.randomUUID()}`);
   return json(200, res);
 }
 
@@ -283,7 +289,14 @@ async function poll(url, store, now) {
   return json(200, { room: publicRoom(rec.room), events: events.slice(since), total: events.length });
 }
 
-export async function handle(request, store, now = Date.now()) {
+/** put(key), if given, keeps a count (lib/tally.js): a room made, a match started with so many people. No code and no name goes in. */
+export async function handle(request, store, now = Date.now(), put = null) {
+  // a count that fails or is slow never holds up a room
+  const tally = async (key) => {
+    if (!put) return;
+    let timer;
+    try { await Promise.race([put(key), new Promise((done) => { timer = setTimeout(done, 1500); })]); } catch { /* not counted */ } finally { clearTimeout(timer); }
+  };
   try {
     const url = new URL(request.url);
     if (request.method === 'GET') return await poll(url, store, now);
@@ -302,9 +315,9 @@ export async function handle(request, store, now = Date.now()) {
     }
     if (!isPlainObject(body)) throw new HttpError(400, 'bad-request', 'Body must be a JSON object.');
     switch (body.op) {
-      case 'create': return await createRoom(body, store, now);
+      case 'create': return await createRoom(body, store, now, tally);
       case 'join': return await joinRoom(body, store, now);
-      case 'start': return await startRoom(body, store, now);
+      case 'start': return await startRoom(body, store, now, tally);
       case 'event': return await sendEvent(body, store, now);
       case 'leave': return await leaveRoom(body, store, now);
       default: throw new HttpError(400, 'bad-request', 'Unknown op.');
@@ -335,6 +348,6 @@ function blobsAdapter() {
   };
 }
 
-export default async (req) => handle(req, blobsAdapter());
+export default async (req) => handle(req, blobsAdapter(), Date.now(), (key) => getStore(storeFor(req.url)).set(key, '1'));
 
 export const config = { path: '/api/room' };
