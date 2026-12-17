@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeWorld, LAWN, R, WICKETS } from '../sims/croquet/course.js';
 import { newMatch, partnerOf } from '../sims/croquet/rules.js';
 import { enter, playMove } from '../sims/croquet/shots.js';
-import { seeded, botMove, swingError, AIM_ERR, POWER_ERR, SPIN_ERR, MISHIT, MISHIT_ODDS } from '../sims/croquet/bot.js';
+import { seeded, botMove, swingError, hitOdds, AIM_ERR, POWER_ERR, SPIN_ERR, MISHIT, MISHIT_ODDS } from '../sims/croquet/bot.js';
 
 // a whole game with a bot on every ball
 function run({ count, mode, court, seed, cap }) {
@@ -119,6 +119,47 @@ test('a bot that takes over in the middle of a send plays the send', () => {
   const { s, w } = afterHit([0, 1]); s.phase = 'stroke'; s.pending = null; s.send = { kind: 'roll', ball: 3 };   // a person chose "no foot", then left
   const m = botMove(s, w, 'turf', seeded(4));
   assert.equal(m.k, 'roll'); assert.equal(m.o, 3); assert.doesNotThrow(() => playMove(s, w, m));
+});
+// Blue has just run wicket 2 and lies 0.8 m through it. Wicket 3 is 14 ft away up and to its left, too far round to shoot
+// at, so its own best is to go and lie in front of it. Red lies where the test puts it. Each test reads the shot the bot
+// means to play (a swing with no error) by playing it.
+const W3 = WICKETS[2], W3_FRONT = { x: W3.x, z: W3.z - 0.9 };
+function pastWicket2(red) {
+  const s = newMatch({ count: 2 }), w = makeWorld('yard');
+  for (const p of s.players) enter(s, w, p.id);
+  s.players[0].next = 2; s.players[1].next = 2;
+  const put = (id, x, z) => { const b = w.get(id); b.x = x; b.z = z; };
+  put(0, 0, WICKETS[1].z + 0.8); put(1, red.x, red.z);
+  return { s, w };
+}
+const gap = (b, at) => Math.hypot(b.x - at.x, b.z - at.z);
+test('a bot does not go out of its way to hit a ball', () => {
+  const { s, w } = pastWicket2({ x: 2.5, z: WICKETS[1].z + 0.8 });   // Red: level with Blue, 8 ft to its right, wicket 3 up to its left
+  const before = gap(w.get(0), W3_FRONT), { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, null, 'it went for Red');
+  assert.ok(gap(w.get(0), W3_FRONT) < before - 2, `${gap(w.get(0), W3_FRONT).toFixed(2)} m from the front of wicket 3`);
+});
+test('a bot still takes a hit that is on its way: a ball in front of its next wicket', () => {
+  const { s, w } = pastWicket2({ x: W3.x + 0.3, z: W3.z - 1.4 });   // Red: 4 1/2 ft in front of wicket 3
+  const { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, 1);
+});
+// A lie from an all-bot game on the turf: Blue 9 in short of wicket 7 (the far stake beyond it), Red 5 ft back, in front
+// of wicket 6. Going back to hit Red would give Blue a run at wicket 7 and the stake in one shot; running wicket 7 now
+// earns the next shot with the turn's hit still in hand.
+test('a bot runs its wicket when it can, rather than go back for a hit', () => {
+  const s = newMatch({ count: 2 }), w = makeWorld('turf');
+  for (const p of s.players) enter(s, w, p.id);
+  s.players[0].next = 6; s.players[1].next = 5;
+  const put = (id, x, z) => { const b = w.get(id); b.x = x; b.z = z; };
+  put(0, 0.091, WICKETS[6].z - 0.229); put(1, -0.056, WICKETS[5].z - 0.856);
+  const { result } = playMove(s, w, botMove(s, w, 'turf', () => 0.5));
+  assert.equal(result.hit, null, 'it went back for Red'); assert.equal(result.wickets, 1);
+});
+test('a bot counts on hitting a ball up to about 14 ft away and less often beyond, as it plans its wickets', () => {
+  assert.equal(hitOdds(3), 1); assert.equal(hitOdds(4.3), 1);
+  assert.ok(hitOdds(5) < hitOdds(4.5) && hitOdds(4.5) < 1);
+  assert.ok(hitOdds(6) > 0.7 && hitOdds(6) < 0.76, `${hitOdds(6)} at 6 m`);
 });
 // Doubles (a race of four): Blue has just hit the ball named, which sits 0.6 m in front of the wicket it wants.
 function doublesAfterHit(other) {

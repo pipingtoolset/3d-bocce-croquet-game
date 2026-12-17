@@ -4,7 +4,10 @@
 // perfect swing), keeps the one that comes out best, and then swings it with error, as a person would (swingError).
 //
 // What it weighs, in the spirit of six-wicket tactics played under Coop's house rules:
-//   its own wickets and stakes first; a hit (the four choices) next; where its ball stops for the next one;
+//   its own wickets and stakes first; where its ball stops for the next one;
+//   a hit for what it leads to: a turn has one hit and it earns one more shot (or a send), so a shot that hits a ball is
+//   worth what the bot would make of that shot, less the odds of missing the ball and the cost of a longer next shot
+//   (hitWorth). A ball out of its way is not worth going for; one on its way, or an opponent's ball worth sending, is;
 //   while the turn goes on, a ball it has not used yet lying near where it stops (a pivot or pioneer to keep a break going);
 //   when the turn ends, not leaving its ball close to an opponent's (who would send it away) and not losing a bonus shot by
 //   running a ball off the lawn (USCA 8.1); half a wicket for a ball stopped in the jaws (it finishes next shot, USCA 4.1).
@@ -18,7 +21,8 @@ import { enter, placeAgainst, placeMalletHead, playMove } from './shots.js';
 /** @typedef {import('../common/world.js').World} World */
 /** @typedef {import('./shots.js').Move} Move */
 /** @typedef {{x:number, z:number}} Spot */
-/** @typedef {{a:number, p:number, from:Spot, score:number, option:string|null, k?:'foot'|'roll', o?:number}} Pick a shot with a perfect swing, how good it came out, and the choice after a hit it follows */
+/** @typedef {{a:number, p:number, from:Spot, score:number, option:string|null, k?:'foot'|'roll', o?:number, value?:number}} Pick a shot with a perfect swing, how good it came out, and the choice after a hit it follows (a send's value: its score counted as a plain shot's is, for hitWorth) */
+/** @typedef {{a:number, p:number, ball?:number}} Shot an aim and a pull, and the ball it is aimed at, if any */
 
 // The error on a bot's swing (swingError). AIM_ERR: degrees, POWER_ERR: share of a full pull, SPIN_ERR: side spin. Each
 // is the spread of a bell-shaped error (the mean of three uniform draws, so most swings are close and few are far), and one
@@ -77,7 +81,7 @@ function copyOf(world, court) {
   return w;
 }
 
-/** The plain shots worth trying with the striker's ball lying at from: each is an aim and a pull. */
+/** The plain shots worth trying with the striker's ball lying at from: each is an aim and a pull. @returns {Shot[]} */
 function plainShots(s, world, court, from) {
   const me = s.turn, g = goal(s, me), shots = [];
   const at = (to, extra) => ({ a: headingTo(from, to), p: pullFor(Math.max(0.1, dist(from, to) + extra), court) });
@@ -91,10 +95,14 @@ function plainShots(s, world, court, from) {
       shots.push(at(g.spot, 0), at(g.spot, -0.12 * dist(from, g.spot)), at({ x: g.spot.x + side * 0.6, z: g.spot.z }, 0));
     }
   }
-  // a ball is worth hitting once its own ball is in the game (through wicket 1), and only while the turn's one hit is unused
-  const near = s.players[me].next === 0 || s.hit.length > 0 ? [] : world.balls.filter(o => o.id !== me && dist(from, o) <= HIT_RANGE)
+  // a ball is worth hitting once its own ball is in the game (through wicket 1), and only while the turn's one hit is unused;
+  // a ball behind it (over 90 degrees off the line to where it wants to be) only if the bot might send it after the hit:
+  // its partner, or an opponent lying close to where that ball wants to be
+  const ahead = o => !g || Math.abs(((headingTo(from, o) - headingTo(from, g.spot)) % 360 + 540) % 360 - 180) <= 90;
+  const sendable = o => { const og = goal(s, o.id); return partnerOf(s, me) === o.id || (og && dist(o, og.spot) <= SEND_NEAR); };
+  const near = s.players[me].next === 0 || s.hit.length > 0 ? [] : world.balls.filter(o => o.id !== me && dist(from, o) <= HIT_RANGE && (ahead(o) || sendable(o)))
     .sort((p, q) => dist(from, p) - dist(from, q) || p.id - q.id).slice(0, HIT_MOST);
-  for (const o of near) shots.push(at(o, HIT_PAST));
+  for (const o of near) shots.push({ ...at(o, HIT_PAST), ball: o.id });
   if (!shots.length) shots.push({ a: 0, p: 0.3 });
   return shots;
 }
@@ -110,11 +118,19 @@ const PIVOT = 3, PIVOT_V = 10;       // while the turn goes on and its one hit i
 const EXPOSED = 2.5, EXPOSED_V = 8;  // its ball left within 2.5 m of an opponent's when the turn ends: up to -8 each
 const HALF_WICKET = 45;              // stopped in the jaws of its wicket: half the worth of running it
 const LOST_BONUS = 60;               // ran a wicket or the far stake but put a ball off the lawn, which ends the turn
+// A hit has to leave the bot this much better off than playing on without it (3 a metre where its ball stops): the shot
+// it earns starts where the other ball lay, usually further from where it wants to be than its own ball was, and the bot
+// plans that shot with a perfect swing.
+const HIT_COST = 6;
+const MISS_BY = 1;                   // a miss, for hitWorth: the line passes this many degrees outside the edge of the ball
 
-/** How good a result is for the striker: its own wickets and stakes, a hit, where its ball stops, and who else got on. */
+/**
+ * How good a result is for the striker: its own wickets and stakes, where its ball stops, and who else got on. A hit is
+ * not counted here: a shot that hits a ball is scored by hitWorth, for what the hit leads to.
+ */
 function worth(t, me) {
   const { c, w, result, moved } = t, b = w.get(me), g = goal(c, me);
-  let v = 100 * (result.wickets + (result.stake ? 1 : 0)) + (result.hit !== null ? 40 : 0);
+  let v = 100 * (result.wickets + (result.stake ? 1 : 0));
   if (c.winner && c.winner.includes(me)) v += 1000;
   if (b && g) v -= 3 * dist(b, g.spot);
   if (moved.includes(me)) v -= 30;
@@ -135,14 +151,48 @@ function worth(t, me) {
   return v;
 }
 
-/** The best plain shot from a spot, tried after the choice it follows (if any). @returns {Pick} */
+/**
+ * The best plain shot from a spot, tried after the choice it follows (if any). A shot that runs its wicket or reaches its
+ * stake comes before any that does not, whatever the scores: it earns the next shot and keeps the turn's hit in hand,
+ * which hitWorth, looking one shot past a hit, would otherwise not see. @returns {Pick}
+ */
 function bestPlain(s, world, court, from, option) {
-  let best = null;
+  let best = null, bestMade = false;
   for (const shot of plainShots(s, world, court, from)) {
-    const score = worth(tryMove(s, world, court, { by: s.turn, a: shot.a, p: shot.p, from }, option), s.turn);
-    if (!best || score > best.score) best = { ...shot, from, score, option };
+    const move = { by: s.turn, a: shot.a, p: shot.p, from }, t = tryMove(s, world, court, move, option);
+    const made = t.result.wickets > 0 || !!t.result.stake;
+    if (bestMade && !made) continue;   // it cannot come first, so it is not worth scoring (the wicket shots are tried first)
+    const score = t.c.phase === 'choose' && t.c.turn === s.turn ? hitWorth(s, world, court, shot, move, option, t) : worth(t, s.turn);
+    if (!best || (made && !bestMade) || (made === bestMade && score > best.score)) { best = { a: shot.a, p: shot.p, from, score, option }; bestMade = made; }
   }
   return best;
+}
+
+/**
+ * What a shot that hits a ball is worth. The hit earns one more shot (or a send) and nothing else, so it is worth the
+ * shot the bot would then play (a quick look with decide), less HIT_COST. When the shot is aimed at that ball, the bot
+ * may miss it (hitOdds); a miss is scored as a shot that passes the ball by on either side and stops, with the turn
+ * over. t is the shot played with a perfect swing.
+ */
+function hitWorth(s, world, court, shot, move, option, t) {
+  const me = s.turn, next = decide(t.c, t.w, court, true);
+  let v = 100 * (t.result.wickets + (t.result.stake ? 1 : 0)) + (next.value ?? next.score) - HIT_COST;
+  for (const id of t.result.others) v += partnerOf(t.c, id) === me ? 15 : -15;
+  if (shot.ball === undefined || t.result.hit !== shot.ball) return v;
+  const d = dist(move.from, world.get(shot.ball)), odds = hitOdds(d), wide = Math.atan(2 * R / d) / D2R + MISS_BY;
+  if (odds >= 1) return v;
+  let miss = 0;
+  for (const side of [-1, 1]) miss += worth(tryMove(s, world, court, { ...move, a: move.a + side * wide }, option), me) / 2;
+  return odds * v + (1 - odds) * miss;
+}
+
+/**
+ * How often the bot believes it hits a ball d metres away, aiming at its middle: the line has to pass within two radii
+ * of the middle. It plans a hit as it plans a wicket, as if its aim were PLAN_AIM_ERR either way, evenly spread (the old
+ * swing), so it is sure of a ball up to about 14 ft away and less sure beyond. Exported for the test.
+ */
+export function hitOdds(d) {
+  return Math.min(1, Math.atan(2 * R / d) / D2R / PLAN_AIM_ERR);
 }
 
 /**
@@ -160,32 +210,38 @@ function bestSend(s, world, court, oid, kind, option) {
     for (const p of mate ? [pullFor(Math.max(0.3, dist(o, og.spot)) / (kind === 'foot' ? 0.9 : 0.85), court), SEND_PULL] : [SEND_PULL]) {
       const t = tryMove(s, world, court, { by: me, a, p, from, k: kind, o: oid }, option), after = t.w.get(oid);
       // twice the metres it adds between an opponent and its target, or takes off a partner's
-      let score = og && after ? 2 * (mate ? dist(o, og.spot) - dist(after, og.spot) : dist(after, og.at) - dist(o, og.at)) : 0;
+      const sent = og && after ? 2 * (mate ? dist(o, og.spot) - dist(after, og.spot) : dist(after, og.at) - dist(o, og.at)) : 0;
+      let score = sent;
       for (const id of t.result.others) score += partnerOf(t.c, id) === me ? 15 : -15;
       if (kind === 'roll') {   // a split: the striker's ball rolls too, so its own progress counts as a plain shot's would
         const mb = t.w.get(me);
         score += 100 * (t.result.wickets + (t.result.stake ? 1 : 0)) + (mine && mb && b0 ? 3 * (dist(b0, mine.spot) - dist(mb, mine.spot)) : 0);
         if (t.result.offEnds || t.moved.includes(me)) score -= 30;
       }
-      if (!best || score > best.score) best = { a, p, from, score, option, k: kind, o: oid };
+      // value: the same send scored as a plain shot is (where the striker's ball is left, the turn over), plus the ball sent
+      if (!best || score > best.score) best = { a, p, from, score, value: worth(t, me) + sent, option, k: kind, o: oid };
     }
   }
   return best;
 }
 
-/** The shot the bot would make with a perfect swing, and the choice after a hit that goes with it. @returns {Pick} */
-function decide(s, world, court) {
+/**
+ * The shot the bot would make with a perfect swing, and the choice after a hit that goes with it. quick: a shorter look
+ * after a hit, for hitWorth to value a hit before it is made (the mallet head only, not the lie as well, and a send only
+ * for an opponent close to where it wants to be). @returns {Pick}
+ */
+function decide(s, world, court, quick = false) {
   const me = s.turn, here = spotOf(world.get(me));
   if (s.phase !== 'choose') return s.send && world.get(s.send.ball) ? bestSend(s, world, court, s.send.ball, s.send.kind, null) : bestPlain(s, world, court, here, null);
   const oid = s.pending.ball, o = world.get(oid), g = goal(s, me), og = goal(s, oid);
   // where it lies, or a mallet head from the ball it hit, on the side of where it wants to go next
   const scratch = copyOf(world, court), b = scratch.get(me);
   placeMalletHead(scratch, b, scratch.get(oid), g ? headingTo(o, g.spot) : 0);
-  const lie = bestPlain(s, world, court, here, 'lie'), mallet = bestPlain(s, world, court, spotOf(b), 'mallet');
+  const mallet = bestPlain(s, world, court, spotOf(b), 'mallet'), lie = quick ? mallet : bestPlain(s, world, court, here, 'lie');
   let pick = mallet.score >= lie.score ? mallet : lie;
   const mate = partnerOf(s, me) === oid;
   // an opponent well placed for its own wicket, or no good shot of our own: send it away, foot on, or split with no foot
-  if (!mate && og && (dist(o, og.spot) <= SEND_NEAR || pick.score < NO_GOOD)) {
+  if (!mate && og && (dist(o, og.spot) <= SEND_NEAR || (!quick && pick.score < NO_GOOD))) {
     for (const kind of /** @type {const} */ (['foot', 'roll'])) { const send = bestSend(s, world, court, oid, kind, kind); if (send.score > pick.score) pick = send; }
   }
   // a partner stranded far from its wicket, when there is no good shot of our own: send it on its way, foot on
