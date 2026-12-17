@@ -131,24 +131,34 @@ How to work here (branches, pull requests, what never goes in this public repo, 
 - A count that fails or is slow never holds up a room.
 
 ## Players and art
-- Players: Polo, Shades, Cap, Brad, JBock, Haus and Ari. Their looks are defined in `lib/figure.js` (`LOOKS`), with heights and builds checked by `test/players.test.js`.
+- Players: Polo, Shades, Cap, Brad, JBock, Haus, Ari, Clara and Luigi. Their looks are defined in `lib/figure.js` (`LOOKS`), with heights and builds checked by `test/players.test.js`.
   - Brad is 3 in shorter, pudgy, with a backwards navy cap.
   - JBock is 1 in shorter and lean.
   - Haus is full height and broad.
   - Ari is a child: 21 in shorter (about 4 ft 2 in), slim, in a red polo over grey track pants. Added 2026-12-14 at Cooper's ask.
+  - Clara and Luigi are made up, not friends. Added 2026-12-17 from Matthew's Gemini art.
+    - Clara: 4 in shorter (about 5 ft 7 in), athletic, brown skin, dark hair in two braids, a white sun visor, a pale yellow polo with a navy collar and sleeve bands, a navy pleated skirt with a white stripe, ankle socks, white trainers, gold hoops.
+    - Luigi: 5 in shorter (about 5 ft 6 in), older and stocky, grey hair and a big grey moustache, a tan flat cap, a cream check shirt with the sleeves rolled, brown braces and trousers, dark shoes.
+    - What only they wear (`skirt`, `braces`, the braids, `visor`, `flatCap`, `tash`, `earrings`, the check on the shirt) is built only for a figure made as them, so the other seven are drawn mesh for mesh as before (`test/players.test.js` holds the counts). Each is one mesh: the skirt's stripe is painted on, the braces are cut to the shirt and bound to the trunk.
+    - The skirt is bound to the hips and thighs (each side follows its own leg) over short shorts. The braids are moved by `Figure.hang()`, called at the end of `setFK` and `lookAt`: the one in front of her left shoulder hangs from the head, the one down her back lies along it and swings forward as she leans over a ball. Looks only, on every phone.
+    - Both putt side-on like everyone but Brad, and throw as any grown-up does: nothing in a stance was changed for them.
 - Ari is the one `junior` in `LOOKS`. A junior is stood and equipped to their own size, and nothing else about the game changes for them (physics never reads the figure):
   - `stand()` in `sims/common/kit.js` draws a junior's stance to their size about the spot they stand on (`reach`), so every joint bends as a grown-up's does and the feet stay on the turf.
   - Croquet: `poseStriker` in `sims/croquet/stance.js` scales the one mallet for a junior and back to full size for everyone else, and sets the stance back and the mallet up by what the full-size ball did not shrink.
   - Bocce: `poseThrower` in `sims/bocce/game.js` stands a junior nearer the line, so the shorter arm lets go where a grown-up's does.
   - `test/stance.test.js` and `test/bocce-thrower.test.js` hold it. The six grown-ups are posed exactly as before.
-- Bots and seats with no look of their own keep to the six grown-ups (`AUTO_LOOKS` in `lib/figure.js`): a junior is only ever picked.
+- Bots and seats with no look of their own keep to the eight grown-ups (`AUTO_LOOKS` in `lib/figure.js`), the first six in the order they have always had: a junior is only ever picked. Brad stays the fourth, and only the fourth, seat's look in every size of game, so his lost turns do not move. Clara and Luigi are the seventh and eighth: they turn up as bots only in an eight-ball Teams game.
 - `CROQUET_VERSION` was not raised for Ari (the match state is unchanged). A phone still on a page loaded before him draws a player who picked Ari as one of the six until it reloads. That is looks only, with one corner: if that phone is the one playing the bots, in Coop's backyard, and a player who picked Ari in the fourth seat has left, it plays his stand-in bot as Brad, lost turns and all (every phone still agrees, since the lost turn travels through the room).
+- The same holds for Clara and Luigi, and `CROQUET_VERSION` was not raised for them either (the match state is unchanged; the room takes any look name of 2 to 12 letters). A phone on an older page draws a player who picked one of them as one of the six by seat, and draws the bots in the seventh and eighth seats of an eight-ball game as Polo and Shades where a new page draws Clara and Luigi. Looks only, with the one corner above.
 - **Card art is Matthew's stylized 3D character art only:**
   - never photo crops;
   - never renders of the in-game figure.
 - He makes the art in Gemini and drops it in `C:\dev\demo-capture`. Images pasted in chat don't reach the disk, so always ask for the folder.
 - **Ari's art is still to make.** `art/players/ari-hero.webp` and `ari-card.webp` are a plain stand-in drawing (not a photo, not a render of the figure) so the picker and the cards have something to show. Replace both with Matthew's art from Ari's photo (Cooper has it; it is not in the repo and must not be), then set `HERO_CROP.ari` and `FACE_CROP.ari` in `lib/portraits.js` again. The prompt is in `docs/player-art-prompts.md`.
+- **Clara's and Luigi's card and hero** are cut from the playing scenes of Matthew's art, never from the framed cards: no frame, name banner, HERO or RANK badge, grade or stat bars. The people watching in the background of both scenes were painted out with hedge from the same art (how, and from which files, is in `docs/player-art-prompts.md`). Their pictures have sky and trees behind them where the other seven stand on a plain lawn.
+- **Mood faces** (`art/players/<look>-moods.webp`, 360 x 360, four 180 px squares: happy, focused / shocked, laughing) are in for Polo, Shades, Cap, Brad and Haus. `moodStyle(look, mood)` in `lib/portraits.js` gives the CSS that shows one, or null for a player with no sheet (JBock, Ari, Clara, Luigi). Nothing on screen uses them yet.
 - Use the `player-card-art` skill. The prompts are in `docs/player-art-prompts.md`.
+- Not verified on a real phone: Clara's skirt and braids and Luigi's braces in motion (in the deepest bocce lunge the front of the skirt folds up at the hip), and what the two cost an older iPhone.
 - When the art changes a player's outfit, change their in-game figure to match.
 
 ## Media
