@@ -25,7 +25,8 @@ Distances show in feet and inches, speeds in mph. The scoreboard, key moments an
 
 ## How playing apart works
 
-- A room is a five-character code kept by one Netlify Function (`/api/room`) in Netlify Blobs for 24 hours. No accounts.
+- A room is a five-character code kept by one Netlify Function (`/api/room`) in Netlify Blobs. A match waits 14 days for its next
+  move; a room nobody starts closes 3 days after the last person joined. No accounts.
 - Each stroke or throw travels as its aim, its power and the lie it left. The other phones replay it, then take the sender's lie as the
   truth, so small differences between phones cannot build up.
 - A phone's moves reach the room one at a time, in the order they were made, also after a dropped connection. A move the room has
@@ -44,6 +45,7 @@ Distances show in feet and inches, speeds in mph. The scoreboard, key moments an
 | `index.html`, `app.css`, `app.js` | Page, styles, home screen, room lobby and on-court HUD |
 | `ui/` | The menus: shell (top bar, five tabs, sheet), the 3D home scene, the screens behind the tabs, their styles |
 | `netlify/functions/room.mjs`, `lib/net.js` | The room server and its browser client |
+| `netlify/lib/rooms.mjs`, `netlify/functions/sweep.mjs` | How long a room lives, how its record is kept small, and the daily clear-out of rooms that are over |
 | `lib/stage.js`, `lib/figure.js` | three.js stage and the player figure |
 | `lib/tally.js`, `lib/count.js`, `netlify/functions/count.mjs` | Counting players and rooms with no names; `npm run stats` prints the report |
 | `lib/units.js` | Metres and m/s inside, ft/in and mph on screen |
