@@ -8,6 +8,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handle } from '../netlify/functions/room.mjs';
+import { handleCount } from '../netlify/functions/count.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -53,21 +54,22 @@ const plain = (res, status, text) => { res.writeHead(status, { 'Content-Type': '
 
 /** The server, not yet listening. root: the folder it serves (the repository). */
 export function devServer(root = ROOT) {
-  const store = memStore();
+  const store = memStore(), put = async key => { console.log(`count ${key}`); };   // counts are only shown here, never kept
   const home = realpath(root);   // links and short names resolved, to compare with a file's real place
   return createServer(async (req, res) => {
   try {
     const port = req.socket.localPort, host = req.headers.host || '';
     if (!hostOk(host, port)) return plain(res, 403, 'Not served under that name.');
     const url = new URL(req.url || '/', `http://127.0.0.1:${port}`);
-    if (url.pathname === '/api/room') {
+    if (url.pathname === '/api/room' || url.pathname === '/api/count') {
       // a page from another site may not use the rooms: a browser names the page's site in Origin
       const origin = req.headers.origin;
       if (origin !== undefined && origin !== `http://${host}`) return plain(res, 403, 'Not served to that site.');
       const chunks = []; for await (const c of req) chunks.push(c);
       const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks);
-      const out = await handle(new Request(url, { method: req.method, body }), store);
-      res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(await out.text()); return;
+      const asked = new Request(url, { method: req.method, body });
+      const out = url.pathname === '/api/count' ? await handleCount(asked, put) : await handle(asked, store, Date.now(), put);
+      res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(out.status === 204 ? undefined : await out.text()); return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return plain(res, 405, 'Use GET.');
     // only the site's own kinds of file, inside the repository, and nothing hidden

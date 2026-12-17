@@ -45,6 +45,7 @@ Distances show in feet and inches, speeds in mph. The scoreboard, key moments an
 | `ui/` | The menus: shell (top bar, five tabs, sheet), the 3D home scene, the screens behind the tabs, their styles |
 | `netlify/functions/room.mjs`, `lib/net.js` | The room server and its browser client |
 | `lib/stage.js`, `lib/figure.js` | three.js stage and the player figure |
+| `lib/tally.js`, `lib/count.js`, `netlify/functions/count.mjs` | Counting players and rooms with no names; `npm run stats` prints the report |
 | `lib/units.js` | Metres and m/s inside, ft/in and mph on screen |
 | `sims/common/world.js` | Deterministic ball physics: flight, roll, slope, side spin (croquet), collisions, wickets, stakes, boards |
 | `sims/bocce/` | `rules.js` (in/out turn engine, scoring), `court.js`, `game.js` (3D) |
