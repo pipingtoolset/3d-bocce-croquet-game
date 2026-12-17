@@ -34,7 +34,9 @@ h1,h2,h3,p{margin:0}
 .court[aria-checked="true"]{border-color:var(--action);background:#33201c}
 [data-court="bocce-shell"] .court-swatch{background:linear-gradient(180deg,#f3b779 0%,#d9a46a 38%,#c9ae86 40%,#d8c4a1 100%)}
 [data-court="croquet-yard"] .court-swatch{background:linear-gradient(180deg,#9cc3e6 0%,#cfe0ee 36%,#4c7a34 38%,#2f5d23 100%)}
-[data-court$="-turf"] .court-swatch{background:radial-gradient(circle at 18% 22%,#ffd08a 0 2px,transparent 3px),radial-gradient(circle at 44% 16%,#ffd08a 0 2px,transparent 3px),radial-gradient(circle at 70% 24%,#ffd08a 0 2px,transparent 3px),radial-gradient(circle at 90% 14%,#ffd08a 0 2px,transparent 3px),linear-gradient(180deg,#0e1a33 0%,#1d2c4f 40%,#b9b7ae 42%,#b9b7ae 50%,#2f9b3c 52%,#27862f 100%)}
+/* the beach club: cut from the twilight art (art/courts). Written through fonts/ because the build leaves only fonts/* paths alone (scripts/build.mjs) */
+[data-court="bocce-turf"] .court-swatch{background:#1d2c4f url(fonts/../art/courts/bocce-turf.webp) 50% 60%/cover}
+[data-court="croquet-turf"] .court-swatch{background:#1d2c4f url(fonts/../art/courts/croquet-turf.webp) 50% 45%/cover}
 .court-line{margin-top:-4px}
 @media (max-width:420px){.courts{grid-template-columns:1fr}}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
