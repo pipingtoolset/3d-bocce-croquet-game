@@ -153,11 +153,16 @@ How to work here (branches, pull requests, what never goes in this public repo, 
 - **Card art is Matthew's stylized 3D character art only:**
   - never photo crops;
   - never renders of the in-game figure.
-- He makes the art in Gemini and drops it in `C:\dev\demo-capture`. Images pasted in chat don't reach the disk, so always ask for the folder.
-- **Ari's art is still to make.** `art/players/ari-hero.webp` and `ari-card.webp` are a plain stand-in drawing (not a photo, not a render of the figure) so the picker and the cards have something to show. Replace both with Matthew's art from Ari's photo (Cooper has it; it is not in the repo and must not be), then set `HERO_CROP.ari` and `FACE_CROP.ari` in `lib/portraits.js` again. The prompt is in `docs/player-art-prompts.md`.
-- **Clara's and Luigi's card and hero** are cut from the playing scenes of Matthew's art, never from the framed cards: no frame, name banner, HERO or RANK badge, grade or stat bars. The people watching in the background of both scenes were painted out with hedge from the same art (how, and from which files, is in `docs/player-art-prompts.md`). Their pictures have sky and trees behind them where the other seven stand on a plain lawn.
-- **Mood faces** (`art/players/<look>-moods.webp`, 360 x 360, four 180 px squares: happy, focused / shocked, laughing) are in for Polo, Shades, Cap, Brad, Haus and Clara. `moodStyle(look, mood)` in `lib/portraits.js` gives the CSS that shows one, or null for a player with no sheet (JBock, Ari, Luigi). Luigi's faces from 2026-12-17 wear a grey tweed cap, not his tan one, so they wait for a redraw.
+- He makes the art himself, in Gemini until 2026-12-17 and in ChatGPT since (`C:\dev\game_content\chatgpt\`, the briefs beside it in `C:\dev\game_content\MESSAGE-FOR-CHATGPT*.md`). Images pasted in chat don't reach the disk, so always ask for the folder.
+- Ari's, Clara's and Luigi's card and hero are Matthew's ChatGPT art of 2026-12-17, full body on a plain lawn like the other six, cut to 3:4 from the top so the head is kept.
+- **Mood faces** (`art/players/<look>-moods.webp`, 360 x 360, four 180 px squares: happy, focused / shocked, laughing) are in for all nine players (`MOOD_LOOKS`). `moodStyle(look, mood)` in `lib/portraits.js` gives the CSS that shows one, or null for a look with no sheet. The shared-phone handoff card shows the next player's focused face.
 - Use the `player-card-art` skill. The prompts are in `docs/player-art-prompts.md`.
+- Other art (all Matthew's, 2026-12-17; `test/art.test.js` checks every file the game asks for is there):
+  - `art/courts/<game>-<court>.webp`: a 720 x 180 strip of each court for its card in the New game sheet.
+  - `art/home/backdrop.webp`: the backyard behind the menus when there is no 3D view (`?no3d`).
+  - `art/screens/*.webp`: pictures across the top of the Shop's Clubhouse card, Leaders with no matches yet, Social's Invite card and a guest's lobby (`picture()` in `ui/screens.js`), and Cooper's dogs in Brad's pop card.
+  - `art/callouts/wicket.webp`: the WICKET! burst over the play when a person runs a wicket on the phone that played it (`hud.callout`), looks only. Reduce motion turns its bounce into a fade.
+  - `icons/` and `og.jpg` are cut from the app icon and the store picture. `store/` holds the store art (icon, feature graphic, splash, win pictures); the build does not copy it into the site.
 - Not verified on a real phone: Clara's skirt and braids and Luigi's braces in motion (in the deepest bocce lunge the front of the skirt folds up at the hip), and what the two cost an older iPhone.
 - When the art changes a player's outfit, change their in-game figure to match.
 
@@ -200,5 +205,6 @@ How to work here (branches, pull requests, what never goes in this public repo, 
 - Menus: the vibration setting on an Android phone (iPhones do not let a web page vibrate).
 - Croquet: the four USCA rules (clear-through wickets, one bonus shot, off the lawn ends the turn, nothing before wicket 1) in a real match.
 - Croquet bots in Coop's backyard (2026-12-17): whether bots that read the slope, and so finish all-bot games in a third fewer turns, are still the right challenge there.
-- Ari, the junior figure: how his stance, his small mallet and his throw look on a real phone, and his card art (a stand-in for now).
+- Ari, the junior figure: how his stance, his small mallet and his throw look on a real phone.
+- The new art on a real phone (2026-12-17): the WICKET! burst over a real shot, the court strips at card size, and the new home-screen icon after adding the site to an iPhone's home screen.
 - Two-week rooms (2026-12-17): a match left for days and picked up again on real phones; the daily clear-out on the live site (a scheduled function runs on the published site only, so no preview shows it: look for "rooms swept" in the function's log the day after a release); and whether an iPhone still has its seat after a week away.

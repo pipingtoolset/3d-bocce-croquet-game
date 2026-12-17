@@ -12,6 +12,7 @@ import { COURTS, cleanCourt, courtOf } from './sims/common/courts.js';
 import { CROQUET_VERSION, APP_VERSION } from './sims/common/version.js';
 import { heroStyle, FACE_CROP, moodStyle } from './lib/portraits.js';
 import { $, el, btn, store, icon, radio, reduceMotion, setCalm } from './ui/dom.js';
+import { picture } from './ui/screens.js';
 import { profileStore, recordResult, addFriends, malletColors } from './lib/profile.js';
 import { counter } from './lib/count.js';
 import { createShell } from './ui/shell.js';
@@ -367,6 +368,7 @@ function lobbyScreen(v) {
   const need = room.game === 'bocce' ? room.seats : teams ? 1 : 2, ready = room.players.length >= need;   // a Teams host can start alone: bots take the open seats
   {
     const top = el('section', 'm-card lobby');
+    if (seat !== 0) top.append(picture('waiting'));   // a guest waits for the host: Brad, in no hurry at all
     top.append(el('h1', null, `${g.name} room`));
     const ct = courtOf(room.game, room.court), kind = room.game !== 'croquet' ? '' : teams ? `Teams, ${room.seats} balls · ` : 'Race · ';
     top.append(el('p', 'm-muted court-line', `${kind}${ct.name} · ${ct.surface} · ${ct.pace.toLowerCase()}`));
@@ -517,10 +519,11 @@ const hud = {
    * Returns { redraw() } to draw the canvas again (art that has just loaded), or null when nothing was shown.
    */
   summary(spec) { if (!spec) { summaryShut(); return null; } return summaryOpen(spec); },
-  /** A card that drops in over the play for a moment: { icon, title, line, seconds }. null takes it down. */
+  /** A card that drops in over the play for a moment: { icon or image (a picture's path), title, line, seconds }. null takes it down. */
   pop(p) {
     clearTimeout(popTimer); ui.pop.textContent = ''; ui.pop.classList.remove('out'); ui.pop.hidden = !p; if (!p) return;
-    ui.pop.append(el('i', 'pop-icon', p.icon || ''), el('b', null, p.title), el('span', null, p.line || ''));
+    if (p.image) { const im = /** @type {HTMLImageElement} */ (el('img', 'pop-pic')); im.src = p.image; im.alt = ''; ui.pop.append(im); } else ui.pop.append(el('i', 'pop-icon', p.icon || ''));
+    ui.pop.append(el('b', null, p.title), el('span', null, p.line || ''));
     ui.pop.firstElementChild.setAttribute('aria-hidden', 'true');
     popTimer = setTimeout(() => { ui.pop.classList.add('out'); popTimer = setTimeout(() => { ui.pop.hidden = true; }, 320); }, (p.seconds || 3.5) * 1000);
   },
@@ -540,6 +543,12 @@ const hud = {
     ui.bumper.append(v, sound, skip); closeDrawer();
     const p = v.play(); if (p && p.catch) p.catch(() => setTimeout(finish, 1800));
     setTimeout(finish, 9000);   // whatever happens, the match never waits on the clip
+  },
+  /** A burst of praise over the play for a moment (art/callouts/<name>.webp): 'wicket'. Decorative: the toast says it in words. */
+  callout(name) {
+    const old = $('.callout', play); if (old) old.remove();
+    const box = el('div', 'callout'), im = /** @type {HTMLImageElement} */ (el('img')); im.src = `art/callouts/${name}.webp`; im.alt = ''; box.setAttribute('aria-hidden', 'true'); box.append(im);
+    play.append(box); setTimeout(() => box.remove(), 1400);
   },
   /** It is this phone's turn: say so even if the player has looked away. */
   attention(text) {

@@ -490,7 +490,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
       const x = clamp(at.x - side * (1.4 + 0.35 * n), -LAWN.half + 0.3, LAWN.half - 0.3), z = at.z + 1.1 + 0.75 * n - 0.6 * (n % 2);
       const f = figOf(i); f.root.visible = true; return { fig: f, place: { x, z, yaw: headingOf(at.x - x, at.z - z), ground: hAt(x, z) }, kind: kinds[n], k: n * 0.37 };
     });
-    hud.pop({ icon: '\u{1F4A9}', title: `Watch your step, ${p.name}!`, line: 'Cooper\'s dogs left a surprise. Off to clean the shoe: this turn is lost.', seconds: 3.8 });
+    hud.pop({ icon: '\u{1F4A9}', image: 'art/screens/dogs.webp', title: `Watch your step, ${p.name}!`, line: 'Cooper\'s dogs left a surprise. Off to clean the shoe: this turn is lost.', seconds: 3.8 });
     const view = cameraFor(at, a + side * 40, 1.6); glide(view, 0.6);
     mish = { t: 0, ev, at, exit, a, watchers };
     stage.invalidate();
@@ -617,6 +617,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     const line = `${name}: ${mph(struck)}${bits.length ? ' · ' + bits.join(' · ') : again ? ' · one shot left' : ' · turn over'}`;
     const toast = bits.length ? bits.join('. ') + '.' : (again ? `${name}: one shot left` : players.length === 1 ? 'Turn over. New turn: one shot' : `${shown(s.turn)} to play`);
     hud.log(line); hud.toast(toast);
+    if (r.wickets > 0 && !isBot(me) && hud.callout) hud.callout('wicket');   // a person's own wicket, on the phone that played it (looks only)
     if (net) net.send({ ...shot, line, toast, after: snap() }); else keep();
     phase = 'pause'; showStriker(false); paint(); placeMark();
     // the guide (presentation only, this phone's own player's shots only): a wicket run is spoken of at the next aim step; the
@@ -803,7 +804,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     put(id, x, z) { if (!s.players[id] || s.players[id].finished) return; s.players[id].inPlay = true; addBall(id, x, z); if (phase === 'aim') { replace(); refresh(true); } stage.invalidate(); },
     choose, snapshot: snap,
     /** Tests: the next player takes the phone (the handoff's Ready). */
-    ready() { if (phase === 'hand') { holder = s.turn; phase = 'pause'; proceed(true); } },
+    ready() { if (phase === 'hand') { hud.banner(null); holder = s.turn; phase = 'pause'; proceed(true); } },
     /** The first-game guide: coach.on (a tip is still to come), coach.seen, coach.skip(). */
     coach,
     /** Tests: is Brad's mishap playing? */

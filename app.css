@@ -32,8 +32,8 @@ h1,h2,h3,p{margin:0}
 .court-surface{font-size:12px;font-weight:700;color:var(--text)}
 .court-blurb{font-size:12px;color:var(--muted);line-height:1.35}
 .court[aria-checked="true"]{border-color:var(--action);background:#33201c}
-[data-court="bocce-shell"] .court-swatch{background:linear-gradient(180deg,#f3b779 0%,#d9a46a 38%,#c9ae86 40%,#d8c4a1 100%)}
-[data-court="croquet-yard"] .court-swatch{background:linear-gradient(180deg,#9cc3e6 0%,#cfe0ee 36%,#4c7a34 38%,#2f5d23 100%)}
+[data-court="bocce-shell"] .court-swatch{background:#d8c4a1 url(art/courts/bocce-shell.webp) 50% 55%/cover}
+[data-court="croquet-yard"] .court-swatch{background:#4c7a34 url(art/courts/croquet-yard.webp) 50% 50%/cover}
 /* the beach club: cut from the twilight art (art/courts). Written through fonts/ because the build leaves only fonts/* paths alone (scripts/build.mjs) */
 [data-court="bocce-turf"] .court-swatch{background:#1d2c4f url(art/courts/bocce-turf.webp) 50% 60%/cover}
 [data-court="croquet-turf"] .court-swatch{background:#1d2c4f url(art/courts/croquet-turf.webp) 50% 45%/cover}
@@ -77,6 +77,9 @@ h1,h2,h3,p{margin:0}
 .link-text{word-break:break-all}
 .row.open b{color:var(--muted);font-weight:500}
 .cta:disabled{background:#4a4543;color:rgba(243,242,242,.6);cursor:default}
+
+/* the home screen with no 3D view: the backyard, painted (here, not in ui/menu.css: a url resolves from the stylesheet's own folder) */
+html.no3d .home{background:#6db464 url(art/home/backdrop.webp) 50% 100%/cover no-repeat}
 
 /* ---- the match: the 3D view is the screen ---- */
 .play{position:fixed;inset:0;overflow:hidden;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -219,6 +222,11 @@ h1,h2,h3,p{margin:0}
 .pop b{font:800 20px/1.1 var(--font)}
 .pop span{font:600 14px/1.35 var(--font);color:#5a4330}
 .pop.out{animation:pop-out .3s ease-in both}
+.pop .pop-pic{grid-row:span 2;width:96px;height:64px;object-fit:cover;border-radius:8px;border:2px solid #6b4423}
+/* a moment of praise over the play (a wicket run): a picture that bursts in and fades, never in the way of a finger */
+.callout{position:absolute;z-index:5;left:50%;top:34%;width:min(62vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;animation:callout 1.3s cubic-bezier(.2,1.5,.4,1) both}
+.callout img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 18px rgba(0,0,0,.35))}
+@keyframes callout{0%{opacity:0;transform:translate(-50%,-50%) scale(.4) rotate(-8deg)}22%{opacity:1;transform:translate(-50%,-50%) scale(1.06) rotate(2deg)}34%{transform:translate(-50%,-50%) scale(1)}78%{opacity:1}100%{opacity:0;transform:translate(-50%,-56%) scale(.96)}}
 @keyframes pop-in{from{opacity:0;transform:translate(-50%,30px) scale(.8)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 @keyframes pop-out{to{opacity:0;transform:translate(-50%,16px) scale(.95)}}
 @keyframes pop-wobble{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
@@ -228,4 +236,6 @@ h1,h2,h3,p{margin:0}
 .bumper .bumper-skip{position:absolute;right:max(12px,var(--safe-r));bottom:calc(14px + var(--safe-b));min-height:44px;padding:0 16px;background:rgba(0,0,0,.55);color:#fff;border:2px solid rgba(255,255,255,.7);font:700 15px var(--font)}
 .bumper .bumper-sound{position:absolute;left:max(12px,var(--safe-l));bottom:calc(14px + var(--safe-b));min-height:44px;min-width:44px;background:rgba(0,0,0,.55);color:#fff;border:2px solid rgba(255,255,255,.7);font:700 18px var(--font)}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.pop,.pop .pop-icon,.bumper{animation:none}}
+@media (prefers-reduced-motion:reduce){.pop,.pop .pop-icon,.bumper{animation:none}.callout{animation:callout-calm 1.3s linear both}}
+@keyframes callout-calm{0%,100%{opacity:0}15%,75%{opacity:1}}
+html.calm .callout{animation:callout-calm 1.3s linear both}

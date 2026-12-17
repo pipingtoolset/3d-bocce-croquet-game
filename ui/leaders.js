@@ -2,7 +2,7 @@
 // your ball ran, your best run of wins and the last ten results. It is not a world ranking and it says so: there are
 // no other players' numbers here, because nobody's are known.
 import { el } from './dom.js';
-import { heading, card, iconBtn, dateOf, GAME_NAMES } from './screens.js';
+import { heading, card, iconBtn, dateOf, GAME_NAMES, picture } from './screens.js';
 import { GAMES_ON } from '../lib/edition.js';
 
 const MODES = { teams: 'Teams', race: 'Race', doubles: 'Doubles', '1v1': '1 v 1', '2v2': '2 v 2' };
@@ -18,7 +18,7 @@ export function leadersScreen(view, ctx) {
   heading(view, 'Leaders', 'Your record on this phone');
 
   if (!played) {
-    const c = card('No matches yet');
+    const c = card(''); c.append(picture('empty-record'), el('h2', null, 'No matches yet'));
     c.append(el('p', null, 'Play a match and it shows up here.'));
     c.append(iconBtn('m-btn m-btn-green', 'play', 'Play', () => ctx.shell.show('play')), iconBtn('m-btn m-btn-white', 'bot', 'Croquet practice against bots', ctx.practice));
     view.append(c);

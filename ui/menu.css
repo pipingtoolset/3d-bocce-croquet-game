@@ -8,7 +8,7 @@ html.menu .stage{cursor:default;pointer-events:none}
 
 .home{--ink:#17321f;--soft:#4d6655;--edge:#cfe3d3;--card:rgba(255,255,255,.95);--green:#1b8438;--green-d:#125e27;--blue:#2a6fd6;--blue-d:#1c4f9f;--pick:#e6f0ff;--sun:#ffc533;
   position:fixed;inset:0;z-index:1;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);color:var(--ink);color-scheme:light;font:16px/1.4 var(--font)}
-html.no3d .home{background:linear-gradient(180deg,#bfe3f7 0%,#e3f2fb 46%,#6db464 46.2%,#3f8e45 100%)}
+html.no3d .home{background:#6db464}   /* its picture is set in app.css, where art/ paths resolve from the site's root */
 .home button:focus-visible,.home input:focus-visible,.home summary:focus-visible{outline:3px solid var(--blue-d);outline-offset:2px}
 .home .ico{display:inline-grid;place-items:center;flex:none;width:24px;height:24px}
 .home .ico svg{display:block;width:100%;height:100%}

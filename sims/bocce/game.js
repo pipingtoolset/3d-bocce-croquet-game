@@ -418,7 +418,7 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
     throw(power, aimDelta = 0, l = 0) { release(power, aimDelta, l); },
     next() { if (m.phase === 'frameEnd' && phase !== 'walk') walk(); },
     /** Tests: the next thrower takes the phone (the handoff's Ready). */
-    ready() { if (phase === 'hand') { holder = m.turn.player; beginTurn(); } },
+    ready() { if (phase === 'hand') { hud.banner(null); holder = m.turn.player; beginTurn(); } },
     /** Tests: is the end-of-frame card holding the game? */
     get summary() { return phase === 'summary' || (phase === 'over' && m.phase === 'over'); },
     snapshot: snap,
