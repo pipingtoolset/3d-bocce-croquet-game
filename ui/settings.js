@@ -42,6 +42,8 @@ export function settingsScreen(view, ctx) {
   phone.append(choices('Motion', [{ id: 'auto', name: 'Follow this phone' }, { id: 'on', name: 'Reduce motion' }], st.motion, v => set('motion', v), { cls: 'seg s-seg' }));
   phone.append(el('p', 'm-muted', 'Reduce motion stops your player swaying in the yard and the menus and cards sliding in. Follow this phone does the same when the phone itself asks for it.'));
 
+  phone.append(toggle('Count this phone', 'Helps us see how many people play: once a day this phone says it opened the game, and that it played, with a random number and no name. Off sends nothing.', st.count, v => set('count', v)));
+
   const how = card('How to play');
   for (const id of ['croquet', 'bocce']) {
     const d = el('details', 's-how'), ul = el('ul'); d.append(el('summary', null, id === 'croquet' ? 'Croquet' : 'Bocce'));
@@ -55,10 +57,10 @@ export function settingsScreen(view, ctx) {
   const lic = /** @type {HTMLAnchorElement} */ (el('a', 's-link', 'Licences')); lic.href = 'licenses.html'; about.append(lic);
 
   const data = card('Saved on this phone');
-  data.append(el('p', 'm-muted', 'Your record, the friends you played with, your equipment and these settings are kept on this phone only.'));
+  data.append(el('p', 'm-muted', 'Your record, the friends you played with, your equipment and these settings are kept on this phone only. Clearing them also throws away the random number this phone is counted by.'));
   const clear = iconBtn('m-btn m-btn-white s-danger', 'trash', 'Clear saved data', () => {
     if (!confirm('Clear your record, recent friends, equipment and settings from this phone? This cannot be undone. Your name, your player and any room you are in are kept.')) return;
-    ctx.profile.clear(); ctx.applyProfile(); ctx.shell.repaint();
+    ctx.profile.clear(); ctx.forgetCount(); ctx.applyProfile(); ctx.shell.repaint();
   });
   data.append(clear);
   view.append(you, phone, how, about, data);

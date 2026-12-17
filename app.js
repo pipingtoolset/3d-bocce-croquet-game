@@ -13,6 +13,7 @@ import { CROQUET_VERSION, APP_VERSION } from './sims/common/version.js';
 import { heroStyle, FACE_CROP } from './lib/portraits.js';
 import { $, el, btn, store, icon, radio, reduceMotion, setCalm } from './ui/dom.js';
 import { profileStore, recordResult, addFriends, malletColors } from './lib/profile.js';
+import { counter } from './lib/count.js';
 import { createShell } from './ui/shell.js';
 import { createHomeScene } from './ui/home3d.js';
 import { SCREENS } from './ui/screens.js';
@@ -56,9 +57,11 @@ const save = () => store.set('sf.setup', setup);
 const me = () => ({ name: cleanName(setup.players[0].name, ''), look: setup.players[0].look });   // a blank name is filled in by the room: Player 1, Player 2, ...
 // The player's gear, settings, record and recent friends (lib/profile.js): one record on this phone, never sent to a room.
 const profile = profileStore((() => { try { return window.localStorage; } catch { return null; } })());
+/** Counts that this phone opened the game and that it played, once a day each, with nothing about who is holding it (lib/count.js). */
+const count = counter({ storage: (() => { try { return window.localStorage; } catch { return null; } })(), allowed: () => profile.get().settings.count });
 /** Put the profile to work: the Reduce motion setting, and the mallet and the idle of the figure in the yard. */
 function applyProfile() {
-  const p = profile.get(); setCalm(p.settings.motion === 'on');
+  const p = profile.get(); setCalm(p.settings.motion === 'on'); if (!p.settings.count) count.forget();
   if (scene3d) { scene3d.setMallet(malletColors(p)); scene3d.setStill(reduceMotion()); }
 }
 /** A match has ended (the games call this once): keep it in this phone's record. seats: the seats this phone's player holds.
@@ -264,7 +267,7 @@ const shell = createShell({ top: $('#m-top'), view: $('#view'), tabs: $('#m-tabs
   onProfile: openProfile,
   onShow(id) { notice = ''; if (scene3d) scene3d.setActive(id === 'play'); },
   screens: (() => {
-    const ctx = { get shell() { return shell; }, me, credits: creditsLine(), version: APP_VERSION, editProfile: openProfile, profile, applyProfile, practice: startPractice,
+    const ctx = { get shell() { return shell; }, me, credits: creditsLine(), forgetCount: () => count.forget(), version: APP_VERSION, editProfile: openProfile, profile, applyProfile, practice: startPractice,
       playFriends: () => { shell.show('play'); openSetup(); }, joinWithCode: () => { shell.show('play'); openJoin(); } };
     return { play: playScreen, ...Object.fromEntries(Object.entries(SCREENS).map(([id, draw]) => [id, v => draw(v, ctx)])) };
   })(),
@@ -696,6 +699,7 @@ function begin(kind, players, net, court, more = {}) {
   const o = { stage, hud, players, net, onExit: exit, court: cleanCourt(kind, court), onResult: r => noteResult(r, seats, court, people) };
   game = kind === 'bocce' ? createBocce({ ...o, mode: players.length >= 4 ? 4 : 2, pattern: { teams: [...new Set(seats.map(i => i % 2))], id: profile.get().gear.pattern } }) : createCroquet({ ...o, mode: more.mode === 'teams' ? 'teams' : 'race', bots: more.bots || [], mallet: { seats, ...malletColors(profile.get()) } });
   window.__game = game; window.__stage = stage;   // test hooks
+  count.hit('play');
   if (location.hash !== '#play') history.pushState(null, '', '#play');
 }
 /**
@@ -759,4 +763,6 @@ function rejoin(tries = 0) {
 }
 // (a croquet match this player walked out of waits on the home screen for them to ask)
 applyProfile(); showMenus();
+count.hit('open');
+document.addEventListener('visibilitychange', () => { if (!document.hidden) count.hit('open'); });   // a page kept open and come back to the next day
 if (seatSaved && !seatSaved.left && !joinCode) rejoin(); else renderHome();
