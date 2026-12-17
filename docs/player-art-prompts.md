@@ -35,3 +35,18 @@ Added 2026-12-14. His two images in `art\players` (`ari-hero.webp`, `ari-card.we
 - Brad looks shorter and rounder, JBock lean, Haus broad, next to the existing cards.
 - Ari looks like a child next to the existing cards, not a small adult.
 - Lawn background, no sky, same soft light and shadow as `polo-hero.webp`.
+
+## Clara and Luigi (made-up players, added 2026-12-17)
+
+No photo and no prompt here: Matthew made them in Gemini as framed hero cards and playing scenes. The framed cards carry a rank badge and Precision / Power / Spin bars, which the game does not have, so nothing is cut from them.
+
+- `clara-hero.webp`: the croquet scene, a 3:4 cut round her. The three people watching behind her were covered with hedge and flowers copied from further along the same hedge.
+- `clara-card.webp`: one frame of her clip (about 7 seconds in, before the medal and the name ribbon come on), cut clear of the people at its left edge.
+- `luigi-hero.webp`: the bocce scene, a 3:4 cut round him. Everything behind him on the left (the people watching, the bench and the lettered board) was covered with hedge, flowers, grass and a plain board copied from the croquet scene, and the scoreboard and the man at the right edge with hedge from the same place.
+- `luigi-card.webp`: the head and shoulders of that same picture.
+
+If Matthew makes plain-lawn art of them like the other seven (the style block above, no frame, no text), replace all four and set `HERO_CROP` and `FACE_CROP` again.
+
+## Mood faces
+
+`art\players\<look>-moods.webp` holds four faces of a player (happy, focused, shocked, laughing), each 180 px square, two across and two down. They are cut from Matthew's grid of faces. The third column of that grid (a man in a navy polo) is not in: his outfit matches no player's card.
