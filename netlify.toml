@@ -1,4 +1,5 @@
-# BackYard Bocce & Croquet. One page, plus one function that keeps the rooms friends play in.
+# BackYard Bocce & Croquet. One page, plus the functions that keep the rooms friends play in (room), clear out the rooms
+# that are over once a day (sweep: its schedule is in the file) and count players with no names (count).
 [build]
   command = "npm run build"
   publish = "dist"
