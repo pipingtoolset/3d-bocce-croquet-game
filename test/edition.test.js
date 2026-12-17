@@ -39,6 +39,13 @@ test('the build setting makes the app croquet only, with the rooms at the site b
   }
 });
 
+test('an invite from the app is a link any phone can open: the website\'s, never the app\'s own page', async () => {
+  globalThis.localStorage = /** @type {any} */ ({ getItem: () => null, setItem() {}, removeItem() {} });
+  const { inviteLink } = await import('../lib/net.js');
+  assert.equal(inviteLink('ABCDE', 'app', { origin: 'capacitor://localhost', pathname: '/index.html' }), `${SITE}/?join=ABCDE`);
+  assert.equal(inviteLink('ABCDE', 'web', { origin: 'https://3d-bocce-croquet-game.netlify.app', pathname: '/' }), 'https://3d-bocce-croquet-game.netlify.app/?join=ABCDE');
+});
+
 test('the room server lets the app\'s pages read its answers and asks nothing new of anyone else', async () => {
   const ok = () => new Response('{"a":1}', { status: 200, headers: { 'Content-Type': 'application/json' } });
   for (const origin of APP_ORIGINS) {
