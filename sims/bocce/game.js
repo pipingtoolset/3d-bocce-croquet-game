@@ -182,7 +182,7 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
     if (handoff && hud.handoff && !net && m.turn && holder !== null && holder !== m.turn.player) {
       const p = m.players[m.turn.player], w = turnWords(m);
       phase = 'hand'; hideGuide(); hud.power(null); hud.actions([]); hud.hint(''); showThrower(); paint();
-      hud.handoff({ name: p.name, color: TEAMS[p.team].hex, line: [m.mode === 4 ? `${TEAMS[p.team].name} team` : '', m.phase === 'pallino' ? 'Throws the pallino' : w.left].filter(Boolean).join(' · '),
+      hud.handoff({ name: p.name, look: players[p.id] && players[p.id].look, color: TEAMS[p.team].hex, line: [m.mode === 4 ? `${TEAMS[p.team].name} team` : '', m.phase === 'pallino' ? 'Throws the pallino' : w.left].filter(Boolean).join(' · '),
         onReady: () => { if (disposed || phase !== 'hand') return; holder = m.turn.player; beginTurn(); } });
       return;
     }

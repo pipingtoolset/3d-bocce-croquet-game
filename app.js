@@ -10,7 +10,7 @@ import { createCroquet } from './sims/croquet/game.js';
 import { COLORS } from './sims/croquet/course.js';
 import { COURTS, cleanCourt, courtOf } from './sims/common/courts.js';
 import { CROQUET_VERSION, APP_VERSION } from './sims/common/version.js';
-import { heroStyle, FACE_CROP } from './lib/portraits.js';
+import { heroStyle, FACE_CROP, moodStyle } from './lib/portraits.js';
 import { $, el, btn, store, icon, radio, reduceMotion, setCalm } from './ui/dom.js';
 import { profileStore, recordResult, addFriends, malletColors } from './lib/profile.js';
 import { counter } from './lib/count.js';
@@ -479,13 +479,16 @@ const hud = {
     }
   },
   /**
-   * A phone shared by people changes hands: { name, color, line, onReady }. The screen asks for the named player and waits
+   * A phone shared by people changes hands: { name, look, color, line, onReady }. The screen asks for the named player and waits
    * for Ready, so nobody plays someone else's ball. Ready answers a finished tap only (a click), so the finger that dismisses
    * it is not the start of a throw. Someone leaving an online match (banner) still wins over it.
    */
   handoff(h) {
     hud.banner({ title: `Pass to ${h.name}`, lines: [h.line || ''], actions: [{ label: 'Ready', primary: true, onClick: () => { hud.banner(null); h.onReady(); } }] });
-    const box = $('.banner-box', ui.banner); if (box) { box.classList.add('handoff'); box.style.setProperty('--c', h.color || '#ffd23c'); }
+    const box = $('.banner-box', ui.banner); if (!box) return;
+    box.classList.add('handoff'); box.style.setProperty('--c', h.color || '#ffd23c');
+    // the next player's face, ready to play (their "focused" mood where it is drawn, their card face otherwise), so the phone goes to the right person
+    if (h.look && LOOKS[h.look]) { const f = el('span', 'handoff-face'); f.setAttribute('aria-hidden', 'true'); Object.assign(f.style, moodStyle(h.look, 'focused') || faceStyle(h.look)); box.prepend(f); }
   },
   /** {value: power 0..1, loft?: 0..1 (a thin bar across the top), text} */
   power(p) { ui.power.hidden = !p; if (!p) return; ui.powerFill.style.width = `${Math.round(p.value * 100)}%`; ui.powerLoft.style.width = `${Math.round((p.loft || 0) * 100)}%`; ui.powerText.textContent = p.text; },
