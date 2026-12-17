@@ -579,6 +579,8 @@ const hud = {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = TITLE; });
 
 // ---- the summary card (hud.summary): dark glass, gold trim, the leading side's colour glowing round it ----
+/** Online, a finger on a counting card gives the reader this many seconds more, once (see summaryOpen). */
+const READ_MORE = 10;
 /** @type {{card: HTMLElement, spec: any, done: boolean, timer: any, tick: any, ro: any, draw: (() => void)|null}|null} the card up now */
 let sum = null;
 /** The glow is the side's colour, lifted when that is near black (Black in croquet) so it still shows. */
@@ -634,16 +636,24 @@ function summaryOpen(spec) {
   /** @type {any} */ const s = { card, spec, done: false, timer: 0, tick: 0, ro: null, draw: null };
   if (spec.sticky) for (const a of spec.actions || []) act.append(btn(a.primary ? 'cta' : 'act', a.label, a.onClick));
   else {
-    const secs = Math.max(1, spec.seconds ?? 5), end = performance.now() + secs * 1000;
+    const secs = Math.max(1, spec.seconds ?? 5);
     const ring = el('div', 'sum-count'); ring.setAttribute('aria-hidden', 'true'); ring.style.setProperty('--secs', `${secs}s`);
     ring.innerHTML = '<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5"/><circle class="sum-left" cx="18" cy="18" r="15.5" pathLength="100"/></svg>';
     const num = el('b', null, String(secs)); ring.append(num);
     act.append(ring, btn('cta sum-go', 'Continue', () => summaryFinish(s)));
+    let end = performance.now() + secs * 1000;
     s.tick = setInterval(() => { num.textContent = String(Math.max(0, Math.ceil((end - performance.now()) / 1000))); }, 200);
     s.timer = setTimeout(() => summaryFinish(s), secs * 1000);
-    // someone reading the card (a finger on it, or scrolling to the part below the fold) stops the countdown: Continue goes on
+    // a shared phone: no countdown, the card waits for Continue (spec.hold)
     const hold = () => { if (s.done || !s.tick) return; clearTimeout(s.timer); clearInterval(s.tick); s.tick = 0; ring.remove(); };
-    if (spec.hold) hold(); else { card.addEventListener('pointerdown', hold, { once: true }); card.addEventListener('scroll', hold, { once: true }); }
+    // online: someone reading the card (a finger on it, or a scroll to the part below the fold) gets READ_MORE seconds more, once. Never
+    // longer: nothing is played on this phone, a bot's shot included, until the card closes, and the other phones may be waiting on it
+    const more = () => {
+      if (s.done || !s.tick) return;
+      end = Math.max(end, performance.now()) + READ_MORE * 1000; clearTimeout(s.timer); s.timer = setTimeout(() => summaryFinish(s), end - performance.now());
+      const arc = /** @type {SVGElement} */ (ring.querySelector('.sum-left')); if (arc) { arc.style.animation = 'none'; void ring.getBoundingClientRect(); arc.style.animation = `sum-count ${((end - performance.now()) / 1000).toFixed(1)}s linear forwards`; }
+    };
+    if (spec.hold) hold(); else { card.addEventListener('pointerdown', more, { once: true }); card.addEventListener('scroll', more, { once: true }); }
   }
   card.append(act); box.append(card); sum = s;
   if (cv) {
