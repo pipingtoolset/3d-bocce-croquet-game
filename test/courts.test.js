@@ -20,6 +20,6 @@ test('each beach club court card has its picture, and the page asks for it by a 
   for (const g of ['bocce', 'croquet']) {
     const b = readFileSync(new URL(`../art/courts/${g}-turf.webp`, import.meta.url));
     assert.equal(b.toString('latin1', 8, 16), 'WEBPVP8 '); assert.ok(b.length < 40e3, `${g}: ${b.length} bytes`);
-    assert.ok(css.includes(`[data-court="${g}-turf"] .court-swatch{background:#1d2c4f url(fonts/../art/courts/${g}-turf.webp)`), `${g}-turf swatch`);
+    assert.ok(css.includes(`[data-court="${g}-turf"] .court-swatch{background:#1d2c4f url(art/courts/${g}-turf.webp)`), `${g}-turf swatch`);
   }
 });
