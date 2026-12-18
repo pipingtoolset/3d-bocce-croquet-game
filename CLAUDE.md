@@ -23,6 +23,11 @@ How to work here (branches, pull requests, what never goes in this public repo, 
 ## Build and test
 - `npm run check` runs lint, typecheck, the Node tests and the esbuild build into `dist`. It must pass before any deploy.
 - `npm run build:app` builds the phone app's edition into `dist-app` (`lib/edition.js`, set by `scripts/edition-define.mjs`): croquet only, as the launch plan ships it (bocce follows as an update to the same app), every file bundled, the rooms reached at the site's full address, and nothing counted. A bocce invite opened in it gives the seat back and points to the website. The room server answers the app's pages only from `APP_ORIGINS` in `netlify/lib/cors.mjs` (Capacitor's defaults: `capacitor://localhost`, `https://localhost`); change that list if the wrapper serves from elsewhere. `test/edition.test.js` holds it.
+- The phone app's wrapper is Capacitor 8 (`capacitor.config.json`, `android/`; chosen 2026-12-18, Android first). `npm run app:android` builds the app edition and copies it into the Android project (`cap sync`); the copied pages are not kept in git. Capacitor 8 because it runs on Node 22 like the rest of the build (9 needs Node 24).
+  - The "Android test build" workflow (`.github/workflows/android.yml`) builds a debug APK on every push and keeps it with the run for 30 days (`backyard-croquet-debug-apk`). It needs no store account, no secret and no Android Studio. Each run signs with its own throwaway debug key, so remove the old test app before installing a newer one.
+  - The app id `com.backyardbocce.app` is a placeholder until the company and the store name are settled; it can change freely until the first store upload, never after. It is set in `capacitor.config.json`, `android/app/build.gradle` and `android/app/src/main/res/values/strings.xml`, and the Java folder is named after it.
+  - Never commit a keystore or `google-services.json`: `android/.gitignore` refuses `*.jks` and `*.keystore`. `test/wrapper.test.js` holds this, the name, `dist-app` and the Android origin being in `APP_ORIGINS`.
+  - The launcher icon is cut from `store/app-icon-1024.png` whole (the adaptive icon's mask trims the hoop's outer edge; a proper foreground is still Matthew's to make). The opening screen is the plain dark colour; `store/splash-1024x1536.png` is not used yet.
 - Local preview with online rooms working: `npm run dev` (`scripts/dev-server.mjs`, port 8888: the real room function with rooms kept in memory, this computer only).
 - To test two phones on one computer, open `http://127.0.0.1:8888` in one tab and `http://localhost:8888` in another: each address keeps its own saved seat. Use a private window for a third phone.
 - Stop the dev server when a test is done. A copy left running keeps the room function it started with, and the next test talks to it.
@@ -182,6 +187,7 @@ How to work here (branches, pull requests, what never goes in this public repo, 
 - Keep the camera out of fences, houses, posts and trees: `CAMERA_BOX` and `CANOPY` in the croquet scene, `POST_X` in the bocce scene.
 
 ## Not verified yet
+- The Android test app (2026-12-18): nothing about it has been run. The APK is built by GitHub, not here; whether it opens, draws the 3D yard, plays sound, keeps a seat and reaches the rooms from `https://localhost` is to be checked in an emulator and then on a real Android phone.
 - The shared-phone handoff (Pass to, Ready), Carry on after a reload, and the summary cards waiting for Continue, on a real iPhone. Checked in the desktop preview at 390 x 844, 320 x 568 and 568 x 320.
 - The bocce ball pattern on a real phone (how it reads at court distance), and that a match against bots alone stays out of the record (the rule was read in the code, not played through).
 - Croquet: the first-game guide on a real phone (whether the longer hint lines read well above the buttons on a small iPhone, and that a phone on its side, where the hint line is hidden, simply gets no hint tips).

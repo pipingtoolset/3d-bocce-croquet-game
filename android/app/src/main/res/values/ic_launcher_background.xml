@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#3F8F2A</color>
+    <!-- Behind the app while it opens: the game's own dark, as manifest.webmanifest has it. -->
+    <color name="launch_background">#171514</color>
+</resources>
