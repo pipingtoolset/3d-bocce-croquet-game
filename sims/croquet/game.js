@@ -4,7 +4,7 @@
 // balls, the choice after a hit, and the stakes.
 import { THREE, mat, mesh, grassTexture } from '../../lib/stage.js';
 import { Figure } from '../../lib/figure.js';
-import { drawFace, preloadFaces } from '../../lib/portraits.js';
+import { drawFace, preloadFaces, artOf } from '../../lib/portraits.js';
 import { roundSummary, sideColor } from './summary.js';
 import { ftIn, mph } from '../../lib/units.js';
 import { rollout } from '../common/world.js';
@@ -125,7 +125,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     if (!f) { f = new Figure({ look: players[id].look }); f.root.visible = false; root.add(f.root); figs.set(key, f); }
     return f;
   }
-  const facesReady = preloadFaces(players.map(p => p.look));   // the faces on the round map's pins
+  const facesReady = preloadFaces(players.map(p => artOf(p.look, 'croquet')));   // the faces on the round map's pins
   const mallet = malletMesh(); mallet.visible = false; root.add(mallet);
   /** @type {(THREE.Mesh|null)[]} */ const meshes = players.map(() => null);
   const body = id => world.get(id);
@@ -342,7 +342,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
       g.fillStyle = col; g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.beginPath(); g.arc(q.bx, q.by, 5, 0, 7); g.fill(); g.stroke();
       g.fillStyle = col; g.beginPath(); g.arc(q.hx, q.hy, fr + 3.5, 0, 7); g.fill();
       if (dark(id)) { g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.stroke(); }
-      drawFace(g, players[id].look, q.p.name, q.hx, q.hy, fr, '#2f7a35');
+      drawFace(g, artOf(players[id].look, 'croquet'), q.p.name, q.hx, q.hy, fr, '#2f7a35');
       // the tag: name and next target; the player who plays next is outlined in gold
       const th = Math.round(fr * 1.16), tx = q.right ? q.hx + fr + 6 : q.hx - fr - 6 - q.tw, ty = q.hy - th / 2;
       g.fillStyle = 'rgba(16,14,13,.88)'; g.beginPath(); if (g.roundRect) g.roundRect(tx, ty, q.tw, th, 6); else g.rect(tx, ty, q.tw, th); g.fill();
@@ -352,8 +352,8 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
   }
   function actions() {
     if (phase === 'choose') {
-      hud.actions([{ label: 'Send, foot on', primary: true, onClick: () => choose('foot') }, { label: 'Send, no foot', onClick: () => choose('roll') },
-        { label: 'Mallet head away', onClick: () => choose('mallet') }, { label: 'Play it here', onClick: () => choose('lie') }]); return;
+      hud.actions([{ label: 'Send, foot on', image: 'art/teach/foot-on.webp', primary: true, onClick: () => choose('foot') }, { label: 'Send, no foot', image: 'art/teach/no-foot.webp', onClick: () => choose('roll') },
+        { label: 'Mallet head away', image: 'art/teach/mallet-head.webp', onClick: () => choose('mallet') }, { label: 'Play it here', image: 'art/teach/play-here.webp', onClick: () => choose('lie') }]); return;
     }
     if (phase !== 'aim') { hud.actions([]); return; }
     const turn = k => n => { const by = k * Math.min(3, 0.25 + n * 0.08); if (step === 'place' && placing) placing.side += by * 3; else want += by; replace(); refresh(true); };
@@ -447,9 +447,10 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
       const key = `${s.turns}-${s.strokesPlayed}`;
       if (onResult && told !== key) { told = key; onResult({ game: 'croquet', mode: teamGame ? 'teams' : s.doubles ? 'doubles' : 'race', winners: [...s.winner], names: s.winner.map(id => shown(id)), wickets: s.players.map(p => rules.wicketsRun(p)), key }); }
       // the win: the stake-and-celebration clip first (once a match), then the banner
-      if (!bumped && hud.bumper) { bumped = true; hud.bumper({ src: 'media/trailer.mp4', poster: 'media/trailer.jpg', label: 'The winning shot', onDone: () => { if (!disposed && phase === 'over') proceed(first); } }); return; }
+      if (!bumped && hud.bumper) { bumped = true; hud.bumper({ src: 'media/win-croquet.mp4', poster: 'media/win-croquet.jpg', label: 'Everyone celebrates the win', onDone: () => { if (!disposed && phase === 'over') proceed(first); } }); return; }
       const side = s.doubles && s.winSide != null ? rules.SIDES[s.winSide] : null;
-      hud.banner({ title: side ? `${rules.sideName(s, s.winSide)} win!` : teamGame ? `${s.winner.map(id => COLORS[id].name).join(' and ')} win!` : `${shown(s.winner[0])} wins!`,
+      const lost = players.some((p, id) => mine(id)) && !s.winner.some(id => mine(id));   // nobody on this phone is among the winners: a handshake goes with the news
+      hud.banner({ image: lost ? 'good-game' : '', title: side ? `${rules.sideName(s, s.winSide)} win!` : teamGame ? `${s.winner.map(id => COLORS[id].name).join(' and ')} win!` : `${shown(s.winner[0])} wins!`,
         lines: [side ? `${side.map(id => shown(id)).join(' and ')}: both balls home in ${s.turns} turns` : teamGame ? `Both hit the home stake in ${s.turns} turns.` : `All 14 wickets and both stakes in ${s.turns} turns`], actions: [{ label: 'Rematch', primary: true, onClick: () => { rematch(); if (net) net.send({ t: 'rematch' }); } }, { label: net ? 'Leave' : 'Change game', onClick: onExit }] }); pump(); return; }
     if (queue.length) return wait();   // shots from the room still to show
     const dog = rules.dogMess(s, looks, court);   // Brad, Coop's backyard, his 3rd or 13th turn: the turn is lost before a shot
@@ -559,7 +560,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     if (fresh) autoAim();
     replace(); showStriker(); ghost(true); placeMark(); paint();
     glide(cameraFor(body(s.turn), aim, aimDist()), fresh ? 1.0 : 0.7);
-    if (net) hud.attention('Your turn');
+    if (net) { hud.attention('Your turn'); if (fresh && hud.callout) hud.callout('your-turn'); }   // online, a new turn of this phone's own: the burst says so (looks only)
     setStep(step);
   }
   /** The player lets go: the move is the line, the pull, where the ball lies, and for a send its kind and the ball sent. */
@@ -617,7 +618,12 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     const line = `${name}: ${mph(struck)}${bits.length ? ' · ' + bits.join(' · ') : again ? ' · one shot left' : ' · turn over'}`;
     const toast = bits.length ? bits.join('. ') + '.' : (again ? `${name}: one shot left` : players.length === 1 ? 'Turn over. New turn: one shot' : `${shown(s.turn)} to play`);
     hud.log(line); hud.toast(toast);
-    if (r.wickets > 0 && !isBot(me) && hud.callout) hud.callout('wicket');   // a person's own wicket, on the phone that played it (looks only)
+    // a burst for a person's own shot, on the phone that played it (looks only): the one thing that matters most about the shot
+    if (!isBot(me) && hud.callout) {
+      const partnered = rules.teams(s).some(pair => pair.includes(me) && !pairsBefore.includes(String(pair)));
+      const burst = r.out.includes(me) ? 'home-stake' : partnered ? 'partners' : r.stake === 'turn' ? 'far-stake' : r.wickets > 0 ? 'wicket' : r.hit !== null ? 'hit' : '';
+      if (burst) hud.callout(burst);
+    }
     if (net) net.send({ ...shot, line, toast, after: snap() }); else keep();
     phase = 'pause'; showStriker(false); paint(); placeMark();
     // the guide (presentation only, this phone's own player's shots only): a wicket run is spoken of at the next aim step; the
@@ -776,11 +782,11 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     ['Power', 'Tap Set power, then pull down and let go. The further you pull, the harder the shot.'],
     ['Curl', 'Pull straight down the line for a straight shot. Lean the pull off to one side and the ball curls the other way, like a slingshot: pull back to the right and it bends left. A small wobble does nothing; the further off the line, the bigger the curl. Long grass takes the curl off fast; the beach club turf lets it bend late. Sends never curl.'],
     ['Compass and map', 'The yellow dot on the compass is your next wicket; the white needle is your aim. The map numbers the wickets in the order you still have to run them.'],
-    ['Wickets', 'Run your next wicket the way the arrow points for one more shot. It counts once your ball stops clear through; stop in the jaws and the next shot that leaves it clear finishes it. Two wickets in one shot, or a wicket and the far stake, still give one shot. The far stake on its own gives one.'],
+    ['Wickets', 'Run your next wicket the way the arrow points for one more shot. It counts once your ball stops clear through; stop in the jaws and the next shot that leaves it clear finishes it. Two wickets in one shot, or a wicket and the far stake, still give one shot. The far stake on its own gives one.', ['wicket-clear', 'wicket-jaws']],
     ['Before wicket 1', 'Until your ball has run wicket 1 it is not in the game: hitting another ball earns you nothing.'],
-    ['Hitting a ball', 'Hit another ball and you pick one of four. Send it away with your foot on your own ball, which stays put. Send it with no foot, and both balls roll. Either send is your shot. Or set your ball a mallet head from it, or play from where you stopped, and take one shot.'],
+    ['Hitting a ball', 'Hit another ball and you pick one of four. Send it away with your foot on your own ball, which stays put. Send it with no foot, and both balls roll. Either send is your shot. Or set your ball a mallet head from it, or play from where you stopped, and take one shot.', ['foot-on', 'no-foot', 'mallet-head', 'play-here']],
     ['One hit a turn', 'Only your first hit in a turn earns the choice. After that, hitting any ball, the same one or another, earns nothing. Running a wicket does not give you another hit.'],
-    ['Off the lawn', 'A ball that leaves the lawn ends your turn, even after a wicket, unless your ball had already hit another ball in that shot or the shot was a send.'],
+    ['Off the lawn', 'A ball that leaves the lawn ends your turn, even after a wicket, unless your ball had already hit another ball in that shot or the shot was a send.', ['off-lawn']],
     ...(s.doubles ? [['Doubles', 'With four players a race is two against two: Blue & Black against Red & Yellow, partners taking turns in colour order. A side wins when both its balls have hit the home stake. A ball that gets home first leaves the lawn while its partner plays on. You may hit your partner\'s ball.']] : []),
     ...(teamGame ? [['Teams', 'Everyone plays alone as far as the far stake. The order you hit it sets the partners: first there with last, second with second to last. A ball that hits the home stake after all 14 wickets is out. A team wins when both partners are out. You may hold off a stake on purpose, but anyone can knock you into it.']] : []),
     ['The lawn', `${place.name}: ${place.surface.toLowerCase()}. ${turf ? 'It is level and fast: a ball runs a long way and keeps its line. A 6 in concrete curb runs round the lawn, so nothing goes out: a ball banks off it and comes back into play. Once you set the power the dots show the bank.' : 'The long grass slows every ball, so strike firmly. The lawn is graded: balls curve down the mounds and into the hollows. A ball that leaves the lawn comes back a mallet head inside, and the turn is over.'} ${teamGame || s.doubles ? '' : 'Hit the home stake after all 14 wickets to win.'}`.trim()]]);

@@ -83,7 +83,7 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
   const hideGuide = () => { aimLine.hide(); arc.count = 0; landRing.visible = restRing.visible = false; };
   const pallinoM = ballMesh(PALLINO_R, '#ffd23c'); pallinoM.visible = false; root.add(pallinoM);
   const inTag = label('IN', { size: 0.26 }); inTag.visible = false; root.add(inTag);
-  /** @type {{mesh: THREE.Mesh, body: any, team: number}[]} */ let balls = [], told = '';
+  /** @type {{mesh: THREE.Mesh, body: any, team: number}[]} */ let balls = [], told = '', bumped = false;   // bumped: the win's clip has been shown this match
   let pallinoB = null;
   const figs = players.map(p => { const f = new Figure({ look: p.look }); f.root.visible = false; root.add(f.root); return f; });
   const dirNow = () => (m.end === 0 ? 1 : -1);
@@ -139,6 +139,7 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
 
   // ---- HUD ----
   const teamLabel = t => (m.mode === 2 ? m.players[t].name : `${TEAMS[t].name} team`);
+  const KISS = 0.02;   // a ball this close to the pallino (2 cm between them) is touching it, to the eye
   function gap(b) { return Math.max(0, Math.hypot(b.body.x - pallinoB.x, b.body.z - pallinoB.z) - R - PALLINO_R); }
   function paint() {
     hud.score(TEAMS.map((t, i) => ({ name: m.mode === 2 ? m.players[i].name : t.name, color: t.hex, value: m.score[i], sub: m.phase === 'ball' || m.phase === 'pallino' ? `${rules.ballsLeft(m, i)} left` : '' })), `Frame ${m.frame} · first to ${m.target}`);
@@ -269,6 +270,11 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
       const w = turnWords(m, !net); msg += ` ${w.act}${w.act === 'Throw again' ? '' : ` · ${w.left}`}.`;   // who throws next, said apart from the point
     }
     hud.toast(msg); report(line, msg); keep();
+    // a burst for a throw of this phone's own (looks only): over the boards, resting against the pallino, or taking the point
+    if (hud.callout && (!net || net.mine.includes(who.id))) {
+      const burst = mine.body.out ? 'out' : gap(mine) < KISS ? 'kiss' : m.inTeam === team && before !== team ? 'point' : '';
+      if (burst) hud.callout(burst);
+    }
     watch(pallinoB); glide(0.8); paint();
     phase = 'pause';
     if (m.phase === 'ball') clock.after(2.0, beginTurn); else clock.after(2.0, frameOver);
@@ -289,8 +295,10 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
       // tell the shell who won, once a match (it keeps this phone's own record; nothing in the match depends on it)
       const key = `${m.frame}-${m.score.join('-')}`, side = m.players.filter(p => p.team === m.winner);
       if (onResult && told !== key) { told = key; onResult({ game: 'bocce', mode: mode === 4 ? '2v2' : '1v1', winners: side.map(p => p.id), names: side.map(p => p.name), score: [...m.score], key }); }
-      hud.summary({ ...card, sticky: true,
-        actions: [{ label: 'Rematch', primary: true, onClick: () => { rematch(); if (net) net.send({ t: 'rematch' }); } }, { label: net ? 'Leave' : 'Change game', onClick: onExit }] });
+      const show = () => { if (disposed || phase !== 'over') return; hud.summary({ ...card, sticky: true,
+        actions: [{ label: 'Rematch', primary: true, onClick: () => { rematch(); if (net) net.send({ t: 'rematch' }); } }, { label: net ? 'Leave' : 'Change game', onClick: onExit }] }); };
+      // the win: everyone celebrating on the shell court first (once a match), then the card
+      if (!bumped && hud.bumper) { bumped = true; hud.bumper({ src: 'media/win-bocce.mp4', poster: 'media/win-bocce.jpg', label: 'Everyone celebrates the win', onDone: show }); } else show();
       pump();   // a rematch may already be waiting from another phone
       return;
     }
@@ -310,7 +318,7 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
     behind(0); glide(2.4);
     clock.after(2.5, beginTurn);
   }
-  function rematch() { told = ''; hud.summary(null); clock.clear(); queue.length = 0; playing = null; anim = null; if (held && held !== pallinoM) root.remove(held); held = null; clearBalls(); m = rules.newMatch({ mode, names: players.map(p => p.name) }); keep(); hud.log('New match'); behind(0); glide(1.2); clock.after(1.2, beginTurn); }
+  function rematch() { told = ''; bumped = false; if (hud.bumper) hud.bumper(null); hud.summary(null); clock.clear(); queue.length = 0; playing = null; anim = null; if (held && held !== pallinoM) root.remove(held); held = null; clearBalls(); m = rules.newMatch({ mode, names: players.map(p => p.name) }); keep(); hud.log('New match'); behind(0); glide(1.2); clock.after(1.2, beginTurn); }
 
   // ---- playing with people on other phones: every throw travels as its aim, its power and the lie it left ----
   const snap = () => ({ m: JSON.parse(JSON.stringify(m)), balls: balls.map(b => ({ x: b.body.x, z: b.body.z, team: b.team, out: !!b.body.out })), pallino: pallinoB ? { x: pallinoB.x, z: pallinoB.z } : null });
@@ -331,7 +339,7 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
     if (queue.length > 1 || queue[0].t !== 'throw') {
       const all = queue.splice(0), reset = all.map(e => e.t).lastIndexOf('rematch'), last = all.filter((e, i) => i > reset && e.t === 'throw').pop();
       if (reset < 0 && !last) return;
-      hud.summary(null); clock.clear();   // a rematch from another phone takes down the match card here
+      hud.summary(null); if (hud.bumper) hud.bumper(null); bumped = false; clock.clear();   // a rematch from another phone takes down the match card (and the clip) here
       if (reset >= 0) { if (held && held !== pallinoM) root.remove(held); held = null; clearBalls(); m = rules.newMatch({ mode, names: players.map(p => p.name) }); hud.log('New match'); }
       if (last) { applySnap(last.after); hud.log(last.line); }
       figs.forEach(f => { f.root.visible = false; }); paint(); behind(0); glide(0.8); resume(); return;
@@ -396,9 +404,9 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
   const offHold = stage.onFrame(() => { if (press && phase === 'aim') { const l = loftFor((performance.now() - press) / 1000); if (Math.abs(l - loft) > 0.004 || (l === 1 && loft !== 1)) { loft = l; if (pull > 0) refresh(); } } });
   hud.howTo([['Pull down', 'anywhere on the court to swing the ball back. The further you pull, the harder the throw.'],
     ['Slide sideways', 'while you pull to steer, or tap the arrows to turn the aim.'],
-    ['Hold to loft', `Once the power is where you want it, keep your finger still: the longer you hold, the higher the throw (watch the blue bar). ${turf ? 'It flies further and can sail over balls in front, but on turf over concrete it bounces and runs on.' : 'It flies further, lands softly and rolls less, and can sail over balls in front.'} Let go quickly for a low, rolling throw. Dots show the flight, a white ring where it lands and a yellow one where it stops.`],
+    ['Hold to loft', `Once the power is where you want it, keep your finger still: the longer you hold, the higher the throw (watch the blue bar). ${turf ? 'It flies further and can sail over balls in front, but on turf over concrete it bounces and runs on.' : 'It flies further, lands softly and rolls less, and can sail over balls in front.'} Let go quickly for a low, rolling throw. Dots show the flight, a white ring where it lands and a yellow one where it stops.`, ['bocce-loft']],
     ['The court', `${place.name}: ${place.surface.toLowerCase()}. ${place.blurb}`],
-    ['Let go', 'to throw. Closest ball to the yellow pallino is IN; the other side throws until it gets inside.'],
+    ['Let go', 'to throw. Closest ball to the yellow pallino is IN; the other side throws until it gets inside.', ['bocce-pallino', 'bocce-point']],
     ['Scoring', 'When all eight balls are down, the IN side scores a point for each ball closer than the other side\'s best. First to 11.']]);
   hud.log(`Bocce: ${mode === 4 ? 'two against two, two balls each' : 'one against one, four balls each'}`);
   hud.log(`${place.name}: ${place.surface.toLowerCase()}, ${place.pace.toLowerCase()}`);
@@ -429,6 +437,6 @@ export function createBocce({ stage, hud, players, mode = players.length >= 4 ? 
       if (phase === 'aim') { hideGuide(); press = null; hud.power(null); hud.actions([]); phase = 'wait'; }
       pump();
     },
-    dispose() { disposed = true; off(); offHold(); swing(); clock.clear(); hud.banner(null); hud.summary(null); S.remove(root); yard.dispose(); stage.resetMood(); },
+    dispose() { disposed = true; off(); offHold(); swing(); clock.clear(); if (hud.bumper) hud.bumper(null); hud.banner(null); hud.summary(null); S.remove(root); yard.dispose(); stage.resetMood(); },
   };
 }

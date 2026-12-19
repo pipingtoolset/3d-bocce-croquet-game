@@ -1,7 +1,7 @@
 // Equipment: the colours of your mallet and the pattern on your bocce ball. Looks only. Every mallet hits the same,
 // and the croquet balls keep the colours of the turn order. The picks are saved in this phone's profile (lib/profile.js).
 import { el } from './dom.js';
-import { heading, card, choices, iconLine } from './screens.js';
+import { heading, card, choices, iconLine, picture } from './screens.js';
 import { SHAFTS, BANDS, PATTERNS, setGear } from '../lib/profile.js';
 import { COLORS } from '../sims/croquet/course.js';
 import { GAMES_ON } from '../lib/edition.js';
@@ -37,7 +37,7 @@ export function equipmentScreen(view, ctx) {
   const pick = (slot, id) => { ctx.profile.update(p => setGear(p, slot, id)); ctx.applyProfile(); ctx.shell.repaint(); };
   heading(view, 'Equipment', 'Every mallet hits the same.');
 
-  const m = card('Your mallet');
+  const m = card('Your mallet'); m.prepend(picture('equipment'));
   m.append(malletPicture(shaft, bands));
   m.append(el('h3', 's-label', `Shaft: ${shaft.name}`), choices('Shaft colour', SHAFTS, g.shaft, id => pick('shaft', id), { cls: 's-swatches', face: swatch }));
   m.append(el('h3', 's-label', `Bands: ${bands.name}`), choices('Band colour', BANDS, g.bands, id => pick('bands', id), { cls: 's-swatches', face: swatch }));
