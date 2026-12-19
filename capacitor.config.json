@@ -1,0 +1,8 @@
+{
+  "appId": "com.backyardbocce.app",
+  "appName": "BackYard Bocce & Croquet",
+  "webDir": "dist-app",
+  "android": {
+    "backgroundColor": "#171514"
+  }
+}

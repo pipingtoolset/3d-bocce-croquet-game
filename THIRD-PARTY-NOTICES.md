@@ -19,6 +19,21 @@ Audited 2026-12-15 against the repository at that date.
   name tables (licence URL `http://scripts.sil.org/OFL`, the copyright line above, version 2.001). No Reserved Font Name is
   declared in the files. Full text: `fonts/OFL.txt`, which the build copies into `dist/fonts/` beside the fonts.
 
+## In the phone app only (the Capacitor wrapper, `android/`)
+
+The Android test build (`npm run app:android`, then Gradle) wraps `dist-app` with Capacitor. Added 2026-12-18.
+
+| Component | Version | Licence | Copyright |
+|---|---|---|---|
+| Capacitor: `@capacitor/core`, `@capacitor/android` | 8.7.1 | MIT | Copyright (c) 2017-present Drifty Co. |
+| AndroidX libraries (appcompat, core, activity, fragment, coordinatorlayout, webkit, core-splashscreen), pulled in by Gradle | as set in `android/variables.gradle` | Apache License 2.0 | The Android Open Source Project |
+| Apache Cordova for Android (`org.apache.cordova:framework`), pulled in by Capacitor | as set in `android/variables.gradle` | Apache License 2.0 | The Apache Software Foundation |
+
+- Both licence texts are on `licenses.html`, which is inside the app.
+- `@capacitor/cli` is a build tool and is not shipped.
+- The Gradle list was read from the project files, not from a built APK. Check it against the APK's real contents
+  (`./gradlew app:dependencies`) before a store release.
+
 ## Used by the room server only (not shipped to the player)
 
 `netlify/functions/room.mjs` is bundled by Netlify when the site is deployed. A local esbuild bundle of it on 2026-12-15

@@ -54,7 +54,7 @@ If something of this kind is already committed, stop and tell Matthew. Do not tr
 - The web game stays free and complete. App work must not break it; both ship from the same code.
 - A match waits 14 days for its next move (since 2026-12-17, still in Netlify Blobs: `netlify/lib/rooms.mjs`). Do not change where rooms are kept without Matthew.
 - iPhone limits to design for: sound starts only after a tap, the 3D view can be lost when the phone is short of memory and must recover, and saved state should not rely on the browser's own storage inside an app.
-- Built: the croquet-only app edition of the web bundle (`lib/edition.js`), and the room server's leave for the app's pages to read its answers (`netlify/lib/cors.mjs`). Not built and not chosen: the wrapper itself (the CORS list assumes Capacitor's default origins), push alerts, the paid unlock, haptics beyond vibrate, and app analytics. Do not describe those as done.
+- Built: the croquet-only app edition of the web bundle (`lib/edition.js`), and the room server's leave for the app's pages to read its answers (`netlify/lib/cors.mjs`). The wrapper is Capacitor, with an Android project and a test build made by GitHub (`CLAUDE.md`, Build and test); not yet run on a phone, and there is no iPhone project yet. Not built and not chosen: push alerts, the paid unlock, haptics beyond vibrate, and app analytics. Do not describe those as done.
 
 ## How to report
 - First line: what changed and what the player will see.
