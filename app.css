@@ -239,3 +239,11 @@ html.no3d .home{background:#6db464 url(art/home/backdrop.webp) 50% 100%/cover no
 @media (prefers-reduced-motion:reduce){.pop,.pop .pop-icon,.bumper{animation:none}.callout{animation:callout-calm 1.3s linear both}}
 @keyframes callout-calm{0%,100%{opacity:0}15%,75%{opacity:1}}
 html.calm .callout{animation:callout-calm 1.3s linear both}
+
+/* pictures from Matthew's art (2026-12-18): on the four hit choices, in How to play, and across the top of a banner */
+.act.act-pic{display:grid;justify-items:center;align-content:start;gap:4px;flex:1 1 0;min-width:0;padding:5px 4px 7px;border-radius:14px;font-size:12.5px;line-height:1.1}
+.act.act-pic img{display:block;width:100%;max-width:84px;height:auto;aspect-ratio:1;object-fit:cover;border-radius:10px}
+.how-pics{display:flex;gap:6px;margin-top:6px}
+.how-pics img{flex:1 1 0;min-width:0;max-width:96px;height:auto;aspect-ratio:1;object-fit:cover;border-radius:10px}
+.banner-pic{display:block;width:calc(100% + 44px);max-width:none;height:auto;aspect-ratio:3/2;object-fit:cover;margin:-22px -22px 0}
+@media (max-height:560px){.act.act-pic img,.banner-pic{display:none}}

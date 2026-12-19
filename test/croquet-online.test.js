@@ -221,7 +221,7 @@ test('the win: the video once, then the result; after a rematch, started here or
   const won = copy(game.snapshot()); won.s.phase = 'over'; won.s.winner = [0, 2];
   game.remote([jump(won)]);
   assert.ok(until(() => game.phase === 'over', 10));
-  assert.equal(seen.clips.length, 1); assert.equal(seen.clips[0].src, 'media/trailer.mp4'); assert.equal(seen.banners.length, 0, 'the result waits for the clip');
+  assert.equal(seen.clips.length, 1); assert.equal(seen.clips[0].src, 'media/win-croquet.mp4'); assert.equal(seen.banners.length, 0, 'the result waits for the clip');
   seen.clips[0].onDone();
   assert.equal(seen.banners.length, 1); assert.equal(seen.banners[0].title, 'Blue and Black win!'); assert.equal(seen.clips.length, 1);
   seen.banners[0].actions.find(a => a.label === 'Rematch').onClick();   // this player taps Rematch

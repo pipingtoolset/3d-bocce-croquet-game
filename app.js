@@ -10,7 +10,7 @@ import { createCroquet } from './sims/croquet/game.js';
 import { COLORS } from './sims/croquet/course.js';
 import { COURTS, cleanCourt, courtOf } from './sims/common/courts.js';
 import { CROQUET_VERSION, APP_VERSION } from './sims/common/version.js';
-import { heroStyle, FACE_CROP, moodStyle } from './lib/portraits.js';
+import { heroStyle, FACE_CROP, moodStyle, artOf } from './lib/portraits.js';
 import { $, el, btn, store, icon, radio, reduceMotion, setCalm } from './ui/dom.js';
 import { picture } from './ui/screens.js';
 import { profileStore, recordResult, addFriends, malletColors } from './lib/profile.js';
@@ -86,6 +86,8 @@ function noteResult(r, seats, court, people) {
 
 const home = $('#home'), play = $('#play'), host = $('#stage');
 let stage = null, game = null;
+/** The art a player is shown by: their croquet card where they have one, in a croquet match or (in the menus) with croquet picked. */
+const art = look => artOf(look, game ? game.id : setup.game);
 /** The room this phone is in: { session, code, seat, token, room } */
 let online = null, pending = [], notice = '', busy = false, gone = '';
 /** Looking for the room this phone was in when the page was last open: { code, tries } */
@@ -125,6 +127,7 @@ function hideMenus() {
 // ---------------------------------------------------------------- home: the pieces the screens and sheets are made of
 /** CSS that shows a player's face (cut from their card art, lib/portraits.js) in a round frame. */
 function faceStyle(look) {
+  look = art(look);
   const c = FACE_CROP[look] || FACE_CROP.polo, w = 100 / (2 * c.r), h = w * 4 / 3;   // the card is 3:4; sizes are percentages of the frame
   return { backgroundImage: `url(art/players/${look}-card.webp)`, backgroundSize: `${w.toFixed(1)}% auto`, backgroundPosition: `${((c.x * w - 50) / (w - 100) * 100).toFixed(1)}% ${((c.y * h - 50) / (h - 100) * 100).toFixed(1)}%` };
 }
@@ -132,7 +135,7 @@ function lookPicker(p, label, onPick) {
   const looks = el('div', 'looks'); looks.setAttribute('role', 'radiogroup'); looks.setAttribute('aria-label', label);
   for (const id of LOOK_ORDER) {
     const b = btn('look', null, () => { p.look = id; save(); onPick(); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(id === p.look)); b.setAttribute('aria-label', LOOKS[id].name);
-    const im = el('img'); im.src = `art/players/${id}-card.webp`; im.alt = ''; im.width = 420; im.height = 560; im.loading = 'lazy'; b.append(im, el('span', 'look-name', LOOKS[id].name));
+    const im = el('img'); im.src = `art/players/${art(id)}-card.webp`; im.alt = ''; im.width = 420; im.height = 560; im.loading = 'lazy'; b.append(im, el('span', 'look-name', LOOKS[id].name));
     looks.append(b);
   }
   return looks;
@@ -171,7 +174,7 @@ function playScreen(v) {
   if (finding) return findingScreen(v);
   const g = GAMES[setup.game], away = loadSeat(), stack = el('div', 'p-stack');
   if (document.documentElement.classList.contains('no3d')) {   // no 3D view: the player's art stands in for the figure
-    const im = el('img', 'p-art'); im.src = `art/players/${setup.players[0].look}-hero.webp`; im.alt = ''; im.width = 600; im.height = 800; v.append(im);
+    const im = el('img', 'p-art'); im.src = `art/players/${art(setup.players[0].look)}-hero.webp`; im.alt = ''; im.width = 600; im.height = 800; v.append(im);
   }
   if (away && away.left) {   // this player walked out of a croquet match that is still being played: a bot has their ball until they come back
     const still = el('section', 'm-card still'); still.append(el('p', null, `Your croquet match is still going (room ${away.code}).`));
@@ -185,7 +188,9 @@ function playScreen(v) {
     box.append(iconBtn('m-btn m-btn-blue', 'play', 'Carry on', () => carryOn()), btn('link', 'Discard this match', () => { matches.drop(); renderHome(); }));
     stack.append(box);
   }
-  if (notice && !shell.sheetOpen) stack.append(noticeLine());
+  if (notice && !shell.sheetOpen) {
+    if (NOTICE_ART[notice]) { const box = el('section', 'm-card notice-card'); box.append(picture(NOTICE_ART[notice]), noticeLine()); stack.append(box); } else stack.append(noticeLine());
+  }
   if (joinCode) {
     const j = el('section', 'm-card invite'); j.append(el('h2', null, `You are invited to room ${joinCode}`));
     j.append(el('p', 'm-muted', 'Tap your name at the top to pick your name and player, then join. The match starts when the host is ready.'));
@@ -197,11 +202,11 @@ function playScreen(v) {
     const words = el('span', 'p-play-words'); words.append(el('b', null, busy ? 'One moment' : 'PLAY'), el('small', null, `${g.name} with friends · ${courtOf(setup.game, setup.court[setup.game]).name}`));
     go.append(icon('play', 'ico p-play-ico'), words); stack.append(go);
     const tiles = el('div', 'p-tiles');
-    const tile = (cls, name, label, sub, onClick) => { const b = btn(`p-tile ${cls}`, null, onClick); b.append(icon(name, 'ico p-tile-ico'), el('b', null, label), el('small', null, sub)); tiles.append(b); };
-    tile('t-croquet', 'croquet', 'Croquet', 'Nine wickets', () => openSetup('croquet'));
-    if (GAMES.bocce) tile('t-bocce', 'bocce', 'Bocce', 'First to 11', () => openSetup('bocce'));
-    tile('t-bots', 'bot', 'Croquet practice', 'You v bots', startPractice);   // practice is croquet only, whatever game is picked
-    tile('t-join', 'join', 'Join', 'Got a code?', openJoin);
+    const tile = (cls, name, label, sub, onClick, pic) => { const b = btn(`p-tile ${cls}`, null, onClick), im = /** @type {HTMLImageElement} */ (el('img', 'p-tile-pic')); im.src = `art/tiles/${pic}.webp`; im.alt = ''; im.width = 240; im.height = 240; im.decoding = 'async'; b.append(im, el('b', null, label), el('small', null, sub)); tiles.append(b); };
+    tile('t-croquet', 'croquet', 'Croquet', 'Nine wickets', () => openSetup('croquet'), 'croquet');
+    if (GAMES.bocce) tile('t-bocce', 'bocce', 'Bocce', 'First to 11', () => openSetup('bocce'), 'bocce');
+    tile('t-bots', 'bot', 'Croquet practice', 'You v bots', startPractice, 'practice');   // practice is croquet only, whatever game is picked
+    tile('t-join', 'join', 'Join', 'Got a code?', openJoin, 'join');
     stack.append(tiles);
   }
   v.append(stack);
@@ -294,6 +299,9 @@ const shell = createShell({ top: $('#m-top'), view: $('#view'), tabs: $('#m-tabs
 // ---------------------------------------------------------------- rooms: friends on their own phones
 const WHY = { 'no-room': 'That room has closed or the code is wrong.', full: 'That room is already full.', started: 'That match has already started.', network: 'No connection. Check your signal and try again.', 'not-ready': 'Waiting for every seat to fill.',
   'old-app': 'Reload to get the latest version.', 'old-room': 'The game was updated. Start a new match.' };
+/** The picture that goes with a notice on the Play screen (art/screens), by what the notice says. */
+const NOTICE_ART = { [WHY['no-room']]: 'room-closed', 'That room has closed.': 'room-closed', 'That match has closed.': 'room-closed', [WHY.full]: 'room-full', [WHY.started]: 'room-full',
+  [WHY.network]: 'reconnecting', [WHY['old-app']]: 'update-ready', [WHY['old-room']]: 'update-ready' };
 const sayWhy = err => WHY[err && err.code] || 'That did not work. Try again in a moment.';
 async function createRoom() {
   if (busy) return; busy = true; notice = ''; renderHome();
@@ -368,7 +376,7 @@ function lobbyScreen(v) {
   const need = room.game === 'bocce' ? room.seats : teams ? 1 : 2, ready = room.players.length >= need;   // a Teams host can start alone: bots take the open seats
   {
     const top = el('section', 'm-card lobby');
-    if (seat !== 0) top.append(picture('waiting'));   // a guest waits for the host: Brad, in no hurry at all
+    top.append(picture(seat !== 0 ? 'waiting' : 'lobby-host'));   // a guest waits for the host (Brad, in no hurry at all); the host holds the gate open
     top.append(el('h1', null, `${g.name} room`));
     const ct = courtOf(room.game, room.court), kind = room.game !== 'croquet' ? '' : teams ? `Teams, ${room.seats} balls · ` : 'Race · ';
     top.append(el('p', 'm-muted court-line', `${kind}${ct.name} · ${ct.surface} · ${ct.pace.toLowerCase()}`));
@@ -471,6 +479,7 @@ const hud = {
     ui.actions.textContent = '';
     for (const a of list) {
       const b = el('button', a.primary ? 'act primary' : 'act', a.label); b.type = 'button'; if (a.aria) b.setAttribute('aria-label', a.aria);
+      if (a.image) { const im = /** @type {HTMLImageElement} */ (el('img')); im.src = a.image; im.alt = ''; im.width = 320; im.height = 320; b.classList.add('act-pic'); b.prepend(im); }   // a small teaching picture over the words
       if (a.hold) { // press and hold to keep turning
         let n = 0; const stop = () => { clearInterval(holdTimer); n = 0; };
         b.addEventListener('pointerdown', e => { e.preventDefault(); stop(); a.hold(n++); holdTimer = setInterval(() => a.hold(n++), 70); });
@@ -496,10 +505,11 @@ const hud = {
   power(p) { ui.power.hidden = !p; if (!p) return; ui.powerFill.style.width = `${Math.round(p.value * 100)}%`; ui.powerLoft.style.width = `${Math.round((p.loft || 0) * 100)}%`; ui.powerText.textContent = p.text; },
   banner(b) {
     // once someone has left an online match that is the one thing to say, whatever the game asks for
-    if (gone) b = { title: `${gone} left the match`, lines: ['The match cannot go on without them.'], actions: [{ label: 'Back to the start', primary: true, onClick: () => leaveRoom() }] };
+    if (gone) b = { image: 'player-left', title: `${gone} left the match`, lines: ['The match cannot go on without them.'], actions: [{ label: 'Back to the start', primary: true, onClick: () => leaveRoom() }] };
     ui.banner.hidden = !b; ui.banner.textContent = ''; if (!b) return;
     closeDrawer(); summaryShut();
     const box = el('div', 'banner-box'); box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-label', b.title);
+    if (b.image) { const im = picture(b.image); im.className = 'banner-pic'; im.loading = 'eager'; box.append(im); }   // a picture from art/screens across the top
     box.append(el('h2', null, b.title)); for (const l of b.lines || []) box.append(el('p', null, l));
     const row = el('div', 'banner-actions'); for (const a of b.actions || []) row.append(btn(a.primary ? 'cta' : 'act', a.label, a.onClick));
     box.append(row); ui.banner.append(box); const f = $('button', box); if (f) f.focus({ preventScroll: true });
@@ -544,7 +554,7 @@ const hud = {
     const p = v.play(); if (p && p.catch) p.catch(() => setTimeout(finish, 1800));
     setTimeout(finish, 9000);   // whatever happens, the match never waits on the clip
   },
-  /** A burst of praise over the play for a moment (art/callouts/<name>.webp): 'wicket'. Decorative: the toast says it in words. */
+  /** A burst over the play for a moment (art/callouts/<name>.webp): 'wicket', 'hit', 'far-stake', 'home-stake', 'partners', 'your-turn', 'point', 'kiss', 'out'. Decorative: the toast says it in words. */
   callout(name) {
     const old = $('.callout', play); if (old) old.remove();
     const box = el('div', 'callout'), im = /** @type {HTMLImageElement} */ (el('img')); im.src = `art/callouts/${name}.webp`; im.alt = ''; box.setAttribute('aria-hidden', 'true'); box.append(im);
@@ -624,8 +634,8 @@ function summaryOpen(spec) {
   if (spec.art && spec.art.length) {
     const art = el('figure', 'sum-art'), frames = el('div', 'sum-frames');
     for (const a of spec.art.slice(0, 2)) {
-      const f = el('div', 'sum-frame'), im = el('img'); im.src = `art/players/${a.look}-hero.webp`; im.alt = a.name || ''; im.width = 600; im.height = 800; im.decoding = 'async';
-      Object.assign(im.style, heroStyle(a.look)); f.append(im); frames.append(f);
+      const f = el('div', 'sum-frame'), im = el('img'), look = art(a.look); im.src = `art/players/${look}-hero.webp`; im.alt = a.name || ''; im.width = 600; im.height = 800; im.decoding = 'async';
+      Object.assign(im.style, heroStyle(look)); f.append(im); frames.append(f);
     }
     art.append(frames); if (spec.ribbon) art.append(el('figcaption', 'sum-ribbon', spec.ribbon)); card.append(art);
   }
@@ -719,7 +729,11 @@ function openDrawer(kind) {
   ui.more.setAttribute('aria-expanded', 'true');
   for (const b of document.querySelectorAll('[data-drawer]')) b.setAttribute('aria-selected', String(b.dataset.drawer === kind));
   if (kind === 'how') {
-    const ol = el('ol', 'how'); for (const [a, b] of data.howTo) { const li = el('li'); li.append(el('b', null, a + ' '), b); ol.append(li); } ui.drawerBody.append(ol);
+    const ol = el('ol', 'how'); for (const [a, b, pics] of data.howTo) {
+      const li = el('li'); li.append(el('b', null, a + ' '), b);
+      if (pics && pics.length) { const row = el('span', 'how-pics'); for (const n of pics) { const im = /** @type {HTMLImageElement} */ (el('img')); im.src = `art/teach/${n}.webp`; im.alt = ''; im.width = 320; im.height = 320; im.loading = 'lazy'; row.append(im); } li.append(row); }
+      ol.append(li);
+    } ui.drawerBody.append(ol);
     if (game && game.court) { const ct = courtOf(game.id, game.court); ui.drawerBody.append(el('p', 'muted', `Court: ${ct.name}, ${ct.surface.toLowerCase()} (${ct.pace.toLowerCase()}).`)); }
     if (online) ui.drawerBody.append(el('p', 'muted', `Room ${online.code}. Everyone takes their turn on their own phone, and you see each one as it was played.`));
     ui.drawerBody.append(el('p', 'credits', creditsLine()));
@@ -828,7 +842,7 @@ if (location.hash === '#play') history.replaceState(null, '', location.pathname 
 const seatSaved = loadSeat();
 if (seatSaved && joinCode === seatSaved.code) { joinCode = ''; history.replaceState(null, '', location.pathname); }   // the invite to the room this phone is already in
 function findingScreen(v) {
-  const box = el('section', 'm-card lobby'); box.append(el('h1', null, finding.tries ? 'Reconnecting to your match' : 'Finding your match'), el('p', 'lede', finding.tries ? 'No connection yet. Trying again every few seconds.' : `Room ${finding.code}`));
+  const box = el('section', 'm-card lobby'); box.append(picture(finding.tries ? 'reconnecting' : 'finding-match'), el('h1', null, finding.tries ? 'Reconnecting to your match' : 'Finding your match'), el('p', 'lede', finding.tries ? 'No connection yet. Trying again every few seconds.' : `Room ${finding.code}`));
   box.append(btn('link', 'Forget this match and start over', () => { clearSeat(); finding = null; renderHome(); })); v.append(box);
 }
 function rejoin(tries = 0) {

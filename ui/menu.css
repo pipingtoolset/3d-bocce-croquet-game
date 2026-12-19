@@ -132,3 +132,8 @@ html.no3d .home{background:#6db464}   /* its picture is set in app.css, where ar
 .home .row span{color:var(--soft)}
 .home .row.open b{color:var(--soft)}
 .lobby-go{display:grid;gap:4px}
+
+/* the Play screen's four tiles: a picture each (art/tiles), and a notice that comes with a picture */
+.p-tile-pic{display:block;width:100%;max-width:64px;height:auto;aspect-ratio:1;object-fit:cover;border-radius:14px}
+@media (max-height:560px){.p-tile-pic{display:none}}
+.home .notice-card .notice{margin:0}
