@@ -13,7 +13,7 @@ Save each result as a PNG or JPG in `art\players\incoming\` in the repo folder, 
 
 ## Brad
 
-> [style block] The person is Brad: ginger hair, short and neatly side-swept; fair, slightly ruddy skin with rosy cheeks; blue eyes; clean-shaven; a round friendly face. Build: noticeably pudgy and soft through the middle with a small round belly, not athletic, a bit shorter and stockier than the reference character. Outfit: light blue short-sleeved polo shirt, untucked; khaki chino shorts to just above the knee; navy boat shoes. Pose: playing bocce, leaning slightly forward and holding a red bocce ball low in his right hand, ready to roll it underhand, looking toward the viewer.
+> [style block] The person is Brad: ginger hair, short and neatly side-swept; fair, slightly ruddy skin with rosy cheeks; blue eyes; clean-shaven; a round friendly face. Build: noticeably pudgy and soft through the middle with a small round belly, not athletic, a bit shorter and stockier than the reference character. Outfit: light blue short-sleeved polo shirt, untucked; mid-grey chino shorts to just above the knee; navy boat shoes. Pose: playing bocce, leaning slightly forward and holding a red bocce ball low in his right hand, ready to roll it underhand, looking toward the viewer.
 
 ## JBock
 

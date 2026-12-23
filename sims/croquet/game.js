@@ -56,6 +56,8 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
   const newGame = () => rules.newMatch({ names: players.map(p => p.name), count: players.length, mode });
   // how the lawn itself is drawn: grass colours, how far the skirt runs out and how far it drops to meet the yard
   const look = { a: '#6aa946', b: '#5e9c3d', stripes: 10, noise: 0.05, repeat: [4, 7], skirt: 5, drop: -0.35, rough: 0.95, line: 0xf6f6ee, ...LAWN_LOOK };
+  // how the grade is drawn on a graded lawn (readGrade): a line every inch of height, full tint at 6 in up or down
+  const GRADE = { step: 0.0254, full: 0.15, tint: 0.16, line: 0.42 };
   const S = stage.scene, clock = new Clock(), root = new THREE.Group(); S.add(root);
   let s = newGame();
   /** @type {any[]} */ const queue = [];
@@ -72,6 +74,28 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
   let earned = null;
   let mish = null, bumped = false, told = '';   // Brad's mishap while it plays; the win's video has been shown this match
   const hAt = (x, z) => height(x, z).h;
+  /**
+   * Coop's backyard is graded, and a flat-lit lawn hides it. Draw the grade on the grass as a greenkeeper's plan does: a
+   * fine line every inch of height (pale on the rises, dark in the hollows), with the high ground a little lighter and the
+   * low a little darker. Rings close together are steep; a ball bends away from pale rings and into dark ones. Looks only:
+   * the lines are worked out on the graphics card from the height of the lawn the ball really rolls on.
+   * @param {any} m the lawn's material
+   */
+  function readGrade(m) {
+    m.extensions = { derivatives: true };   // the lines are kept a pixel or two wide at any distance
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLawn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLawn = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLawn;').replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          float inside = step(abs(vLawn.x), ${LAWN.half.toFixed(4)}) * step(0.0, vLawn.z) * step(vLawn.z, ${LAWN.len.toFixed(4)});
+          float up = clamp(vLawn.y / ${GRADE.full.toFixed(4)}, -1.0, 1.0);
+          diffuseColor.rgb *= 1.0 + ${GRADE.tint.toFixed(3)} * up * inside;
+          float c = vLawn.y / ${GRADE.step.toFixed(5)}, w = fwidth(c);
+          float ring = (1.0 - smoothstep(0.0, 1.5, abs(fract(c - 0.5) - 0.5) / max(w, 1e-5))) * (1.0 - smoothstep(0.25, 0.6, w)) * inside;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vLawn.y >= 0.0 ? vec3(0.86, 0.96, 0.55) : vec3(0.07, 0.2, 0.08), ring * ${GRADE.line.toFixed(3)});
+        }`);
+    };
+  }
 
   // ---- the lawn ----
   stage.controls.enabled = false;
@@ -87,7 +111,9 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     }
     g.computeVertexNormals();
     const t = grassTexture(look.a, look.b, look.stripes, look.noise); t.repeat.set(look.repeat[0], look.repeat[1]);
-    const turf = mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: look.rough }), { cast: false, receive: true }); root.add(turf);
+    const grass = new THREE.MeshStandardMaterial({ map: t, roughness: look.rough });
+    if (!turf) readGrade(grass);
+    const lawn = mesh(g, grass, { cast: false, receive: true }); root.add(lawn);
     // boundary string
     const pts = []; const edge = (x0, z0, x1, z1) => { for (let i = 0; i <= 40; i++) { const x = lerp(x0, x1, i / 40), z = lerp(z0, z1, i / 40); pts.push(V3(x, hAt(x, z) + 0.02, z)); } };
     edge(-LAWN.half, 0, LAWN.half, 0); edge(LAWN.half, 0, LAWN.half, LAWN.len); edge(LAWN.half, LAWN.len, -LAWN.half, LAWN.len); edge(-LAWN.half, LAWN.len, -LAWN.half, 0);
@@ -789,7 +815,7 @@ export function createCroquet({ stage, hud, players, onExit, net = null, court: 
     ['Off the lawn', 'A ball that leaves the lawn ends your turn, even after a wicket, unless your ball had already hit another ball in that shot or the shot was a send.', ['off-lawn']],
     ...(s.doubles ? [['Doubles', 'With four players a race is two against two: Blue & Black against Red & Yellow, partners taking turns in colour order. A side wins when both its balls have hit the home stake. A ball that gets home first leaves the lawn while its partner plays on. You may hit your partner\'s ball.']] : []),
     ...(teamGame ? [['Teams', 'Everyone plays alone as far as the far stake. The order you hit it sets the partners: first there with last, second with second to last. A ball that hits the home stake after all 14 wickets is out. A team wins when both partners are out. You may hold off a stake on purpose, but anyone can knock you into it.']] : []),
-    ['The lawn', `${place.name}: ${place.surface.toLowerCase()}. ${turf ? 'It is level and fast: a ball runs a long way and keeps its line. A 6 in concrete curb runs round the lawn, so nothing goes out: a ball banks off it and comes back into play. Once you set the power the dots show the bank.' : 'The long grass slows every ball, so strike firmly. The lawn is graded: balls curve down the mounds and into the hollows. A ball that leaves the lawn comes back a mallet head inside, and the turn is over.'} ${teamGame || s.doubles ? '' : 'Hit the home stake after all 14 wickets to win.'}`.trim()]]);
+    ['The lawn', `${place.name}: ${place.surface.toLowerCase()}. ${turf ? 'It is level and fast: a ball runs a long way and keeps its line. A 6 in concrete curb runs round the lawn, so nothing goes out: a ball banks off it and comes back into play. Once you set the power the dots show the bank.' : 'The long grass slows every ball, so strike firmly. The lawn is graded: balls curve down the mounds and into the hollows. The fine rings on the grass show it, one for every inch of height: pale rings are a rise, dark rings a hollow, and rings close together are steep. A ball that leaves the lawn comes back a mallet head inside, and the turn is over.'} ${teamGame || s.doubles ? '' : 'Hit the home stake after all 14 wickets to win.'}`.trim()]]);
   hud.log(teamGame ? `Croquet Teams: ${players.length} balls, nine wickets, ${ftIn(LAWN.len)} lawn` : `Croquet: ${players.length} player${players.length === 1 ? '' : 's'}, nine wickets, ${ftIn(LAWN.len)} lawn`);
   hud.log(`${place.name}: ${place.surface.toLowerCase()}, ${place.pace.toLowerCase()}`);
   hud.map(drawMap, { open: true });

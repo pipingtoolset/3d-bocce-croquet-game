@@ -10,10 +10,10 @@ import { Batch, matte, box, at, tree, hedge, grassTuft, rock, sidingTexture, shi
 import { LAWN, COLORS } from './course.js';
 
 export const MOOD = {
-  sunOff: V3(-10, 13, -7),
+  sunOff: V3(-11, 8.5, -6),   // a lower sun (about 34 degrees up, it was 47): longer shadows, and it rakes across the mounds
   sky: { top: 0x5f88bd, mid: 0xaec6de, horizon: 0xeceee6, ground: 0x5d6c48, sun: { color: 0xfff4dc, size: 120 } },
   fog: [0xdde3df, 45, 240], exposure: 0.98,
-  sun: [0xfff0d6, 2.6], hemi: [0xcfe0ff, 0x56603e, 0.78], rim: [0xdde8ff, 0.7],
+  sun: [0xfff0d6, 3.2], hemi: [0xcfe0ff, 0x56603e, 0.52], rim: [0xdde8ff, 0.7],   // a stronger sun over less fill: darker shadows
 };
 /** Where the camera may go: inside the fences and short of the houses. */
 export const CAMERA_BOX = { x0: -7.6, x1: 11, z0: -12, z1: 20.1 };

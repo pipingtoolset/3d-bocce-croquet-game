@@ -62,6 +62,28 @@ test('the looks given out when nobody picked one (a bot, a seat with no look) ar
   for (let seat = 0; seat < 8; seat++) assert.equal(figure.AUTO_LOOKS[seat % figure.AUTO_LOOKS.length] === 'brad', seat === 3, `seat ${seat}`);
   assert.deepEqual(figure.AUTO_LOOKS, LOOK_ORDER.filter(id => !LOOKS[id].junior));
 });
+test('bots fill the empty seats with players nobody on the lawn has: no player twice, unless two people picked the same one', () => {
+  const { fillLooks, AUTO_LOOKS } = figure, none = n => Array(n).fill(null);
+  // nobody picked: every seat keeps the look it has always had, Brad in the fourth
+  for (const n of [4, 6, 8]) assert.deepEqual(fillLooks(none(n)), AUTO_LOOKS.slice(0, n));
+  // a person as Brad in the first seat: the fourth seat's bot is no longer Brad, and nobody else moved
+  assert.deepEqual(fillLooks(['brad', null, null, null, null, null]), ['brad', 'shades', 'cap', 'polo', 'jbock', 'haus']);
+  // a person as Shades in the first seat: the second seat's bot gives Shades up
+  assert.deepEqual(fillLooks(['shades', null, null, null]), ['shades', 'polo', 'cap', 'brad']);
+  // two people who each picked Cap keep him, and no bot is a third
+  assert.deepEqual(fillLooks(['cap', 'cap', null, null]), ['cap', 'cap', 'polo', 'brad']);
+  // a junior is still only ever picked
+  assert.deepEqual(fillLooks(['ari', null, null, null]), ['ari', 'shades', 'cap', 'brad']);
+  // every mix of people in an eight-ball game: no bot shares a look with anyone
+  const r = (() => { let a = 5; return () => (a = (a * 1103515245 + 12345) % 2147483648) / 2147483648; })();
+  for (let k = 0; k < 500; k++) {
+    const picked = Array.from({ length: [4, 6, 8][k % 3] }, () => (r() < 0.5 ? null : LOOK_ORDER[Math.floor(r() * LOOK_ORDER.length)]));
+    const out = fillLooks(picked), bots = out.filter((_, i) => !picked[i]);
+    picked.forEach((look, i) => { if (look) assert.equal(out[i], look); });
+    assert.equal(new Set(bots).size, bots.length, `${picked}`);
+    for (const b of bots) { assert.ok(!picked.includes(b), `${picked} -> ${out}`); assert.ok(!LOOKS[b].junior); }
+  }
+});
 test('a junior is stood as a full-size player would be, in a frame scaled to them: the same bend in every joint, feet on the turf', () => {
   const V = () => new figure.Figure({ look: 'polo' }).root.position.clone();
   const at = o => o.getWorldPosition(V());

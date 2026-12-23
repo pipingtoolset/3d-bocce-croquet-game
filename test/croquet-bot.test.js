@@ -158,6 +158,83 @@ test('a bot runs its wicket when it can, rather than go back for a hit', () => {
   const { result } = playMove(s, w, botMove(s, w, 'turf', () => 0.5));
   assert.equal(result.hit, null, 'it went back for Red'); assert.equal(result.wickets, 1);
 });
+// Teams on the way down (Coop, 2026-12-19): everyone plays alone as far as the far stake, so a bot takes a hit only on its
+// way to its own wicket, for the extra shot, and never sends; on the way back, with the teams set, it sends as before.
+// A Teams game of four on the lawn named: lie gives each ball its next target and where it lies; the balls past the far
+// stake reached it in the order given (by default, in turn order). The turn is Blue's unless another is named.
+function teamsLie(court, lie, { turn = 0, order = lie.map((l, id) => (l.next > 7 ? id : -1)).filter(id => id >= 0) } = {}) {
+  const s = newMatch({ count: 4, mode: 'teams' }), w = makeWorld(court);
+  for (const p of s.players) enter(s, w, p.id);
+  for (const [id, { next, x, z }] of lie.entries()) { const b = w.get(id); b.x = x; b.z = z; s.players[id].next = next; }
+  for (const id of order) { s.players[id].rank = s.order.length; s.order.push(id); }
+  s.turn = turn;
+  return { s, w };
+}
+const W4 = WICKETS[3], W6 = WICKETS[5];
+test('on the way down a bot does not go past its wicket for a ball: it lines up for the wicket instead', () => {
+  // from an all-bot game in the backyard: Blue is 3 1/2 ft in front of wicket 4 and 3 ft to its side, too far round to
+  // shoot at it; Red, on its way home, lies 2 ft past wicket 4, in front of the wicket it wants next
+  const front = { x: W4.x, z: W4.z - 0.9 };
+  const { s, w } = teamsLie('yard', [{ next: 3, x: W4.x - 0.85, z: W4.z - 1.07 }, { next: 11, x: W4.x + 0.15, z: W4.z + 0.61 }, { next: 2, x: -3, z: 1 }, { next: 2, x: 3, z: 1 }]);
+  const before = gap(w.get(0), front), { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, null, 'it went past wicket 4 for Red');
+  assert.ok(gap(w.get(0), front) < before, `${gap(w.get(0), front).toFixed(2)} m from the front of wicket 4`);
+});
+test('on the way down a bot does not cross the lawn for a ball sitting at its own wicket', () => {
+  // from an all-bot game in the backyard: Blue has overshot wicket 3 by 14 ft; Red sits 7 ft to Blue's side, right in
+  // front of wicket 5, the wicket Red wants next, and nowhere near the way back to wicket 3
+  const ftm = v => v * 0.3048;
+  const { s, w } = teamsLie('yard', [{ next: 2, x: ftm(-2.2), z: ftm(33.3) }, { next: 4, x: ftm(-9.3), z: ftm(32.6) }, { next: 3, x: ftm(-0.3), z: ftm(24.6) }, { next: 2, x: ftm(-10.4), z: ftm(15.9) }]);
+  const { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.notEqual(result.hit, 1, 'it went across for Red');
+});
+test('on the way down a bot that has hit a ball takes its extra shot and never sends it', () => {
+  // Blue has just hit Red, which sits 2 ft in front of wicket 4, the wicket Red wants; Blue's own next is wicket 6
+  for (let seed = 1; seed <= 10; seed++) {
+    const { s, w } = teamsLie('turf', [{ next: 5, x: W4.x + 0.25, z: W4.z - 0.75 }, { next: 3, x: W4.x, z: W4.z - 0.6 }, { next: 2, x: -3, z: 1 }, { next: 2, x: 3, z: 1 }]);
+    s.hit = [1]; s.phase = 'choose'; s.pending = { ball: 1 }; s.strokes = 1;
+    const m = botMove(s, w, 'turf', seeded(seed));
+    assert.equal(m.k, undefined, `seed ${seed}`); assert.equal(m.o, undefined); assert.equal(s.send, null);
+    assert.ok(gap(m.from, W6) < gap({ x: W4.x + 0.25, z: W4.z - 0.75 }, W6) + 0.5, 'it plays on toward wicket 6');
+  }
+});
+test('on the way down a bot still takes a hit on its way: a ball in front of its next wicket', () => {
+  const { s, w } = teamsLie('yard', [{ next: 2, x: 0, z: WICKETS[1].z + 0.8 }, { next: 2, x: W3.x + 0.3, z: W3.z - 1.4 }, { next: 1, x: -3, z: 1 }, { next: 1, x: 3, z: 1 }]);
+  const { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, 1);
+});
+test('on the way back, with the teams set, a bot still goes out of its way for an opponent and sends it', () => {
+  // from an all-bot game in the backyard: Black, Yellow and Blue have reached the far stake in that order, so Yellow's
+  // partner is Blue and Red is an opponent. Yellow, on its way home to wicket 6, goes 6 ft out of its way to hit Red,
+  // which lies just in front of wicket 7 on its way out, and sends it away.
+  const { s, w } = teamsLie('yard', [{ next: 9, x: 0.039, z: 14.749 }, { next: 6, x: 0.07, z: 13.275 }, { next: 10, x: 1.982, z: 12.379 }, { next: 9, x: -0.79, z: 14.335 }], { turn: 3, order: [2, 3, 0] });
+  assert.equal(partnerOf(s, 3), 0);
+  const { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, 1, 'it left Red alone');
+  const after = botMove(s, w, 'yard', () => 0.5);
+  assert.ok(after.k !== undefined && after.o === 1, `it chose ${after.k ?? 'its own shot'} after the hit`);
+});
+// Wickets first, with the sides set too (Matthew, 2026-12-22: bots still put other balls ahead of their wickets). On the
+// way back in Teams, and all through a Race, a bot leaves its way for a ball only to send it, and only within 10 ft.
+const frontOf = next => { const t = SEQ[next], k = WICKETS.find(q => q.id === t.gate); return { x: k.x, z: k.z - t.dir * 0.9 }; };
+test('on the way back a bot does not cross the lawn for an opponent: it goes to its wicket', () => {
+  // from an all-bot game in the backyard: Blue, wanting wicket 12, is partnered with Red; Yellow, an opponent, lies 11 ft
+  // off across the lawn. The bot used to go and hit it.
+  const { s, w } = teamsLie('yard', [{ next: 11, x: 2.339, z: 10.993 }, { next: 13, x: 0.182, z: 3.963 }, { next: 10, x: 3.247, z: 12.031 }, { next: 11, x: -0.426, z: 8.998 }], { order: [2, 0, 1, 3] });
+  assert.equal(partnerOf(s, 0), 1);
+  const front = frontOf(11), before = gap(w.get(0), front), { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, null, 'it went across for Yellow');
+  assert.ok(result.wickets > 0 || gap(w.get(0), front) < before, `${gap(w.get(0), front).toFixed(2)} m from the front of its wicket`);
+});
+test('in a Race a bot does not go 15 ft down the lawn for the other ball: it goes to its wicket', () => {
+  // from an all-bot Race of two in the backyard: Blue wants wicket 12, Red lies 15 ft further on. The bot used to go for it.
+  const s = newMatch({ count: 2 }), w = makeWorld('yard');
+  for (const p of s.players) enter(s, w, p.id);
+  for (const [id, { next, x, z }] of [{ next: 11, x: 3.223, z: 10.336 }, { next: 12, x: 3.166, z: 5.804 }].entries()) { const b = w.get(id); b.x = x; b.z = z; s.players[id].next = next; }
+  const front = frontOf(11), before = gap(w.get(0), front), { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, null, 'it went for Red');
+  assert.ok(result.wickets > 0 || gap(w.get(0), front) < before, `${gap(w.get(0), front).toFixed(2)} m from the front of its wicket`);
+});
 test('a bot counts on hitting a ball up to about 14 ft away and less often beyond, as it plans its wickets', () => {
   assert.equal(hitOdds(3), 1); assert.equal(hitOdds(4.3), 1);
   assert.ok(hitOdds(5) < hitOdds(4.5) && hitOdds(4.5) < 1);

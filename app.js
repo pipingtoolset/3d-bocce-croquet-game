@@ -3,7 +3,7 @@
 // set up a game (start a room, join one, practise against bots, or share one phone), the room lobby, the on-court HUD
 // (kept small so the 3D view fills the phone), the drawer for everything secondary, and the finger gestures.
 import { Stage } from './lib/stage.js';
-import { LOOKS, LOOK_ORDER, AUTO_LOOKS } from './lib/figure.js';
+import { LOOKS, LOOK_ORDER, AUTO_LOOKS, fillLooks } from './lib/figure.js';
 import { api, RoomSession, Outbox, saveSeat, loadSeat, clearSeat, inviteLink } from './lib/net.js';
 import { createBocce, TEAMS } from './sims/bocce/game.js';
 import { createCroquet } from './sims/croquet/game.js';
@@ -59,8 +59,15 @@ function localCount() {
   const sizes = localSizes(), n = setup.count[setup.game];
   return sizes.includes(n) ? n : Number.isInteger(n) && n > sizes[sizes.length - 1] ? sizes[sizes.length - 1] : 2;
 }
-/** The bot in a seat nobody took: a character from the cast, named as one. */
-const botPlayer = seat => { const look = AUTO_LOOKS[seat % AUTO_LOOKS.length]; return { name: `${LOOKS[look].name} (bot)`, look }; };
+/**
+ * A Teams match's players: the person in each seat, and a bot in every seat nobody took (null), each a character from the
+ * cast that nobody else on the lawn is playing (fillLooks), named as one.
+ * @param {({name:string, look:string}|null)[]} seats
+ */
+function withBots(seats) {
+  const looks = fillLooks(seats.map(p => (p ? p.look : null)));
+  return seats.map((p, i) => p || { name: `${LOOKS[looks[i]].name} (bot)`, look: looks[i] });
+}
 const save = () => store.set('sf.setup', setup);
 // The match being played on this phone, saved after every scored shot so a reload or a closed tab carries on (lib/localmatch.js).
 const matches = matchStore((() => { try { return window.localStorage; } catch { return null; } })());
@@ -282,7 +289,7 @@ function openProfile() {
 /** Practice: a croquet Teams match on this phone, you against bots, on the croquet court and with the balls last picked. */
 function startPractice() {
   const p = setup.players[0], bots = []; for (let i = 1; i < setup.balls; i++) bots.push(i);
-  begin('croquet', [{ name: cleanName(p.name, DEFAULT_NAMES[0]), look: p.look }, ...bots.map(botPlayer)], null, setup.court.croquet, { mode: 'teams', bots });
+  begin('croquet', withBots([{ name: cleanName(p.name, DEFAULT_NAMES[0]), look: p.look }, ...bots.map(() => null)]), null, setup.court.croquet, { mode: 'teams', bots });
 }
 
 const shell = createShell({ top: $('#m-top'), view: $('#view'), tabs: $('#m-tabs'), sheet: $('#sheet') }, {
@@ -804,7 +811,7 @@ function startLocal() {
   if (!teamsPicked()) return begin(setup.game, people, null, setup.court[setup.game], { mode: 'race' });
   // Teams on one phone: the people first, then a bot for every ball left over
   const bots = []; for (let i = n; i < setup.balls; i++) bots.push(i);
-  begin('croquet', [...people, ...bots.map(botPlayer)], null, setup.court.croquet, { mode: 'teams', bots });
+  begin('croquet', withBots([...people, ...bots.map(() => null)]), null, setup.court.croquet, { mode: 'teams', bots });
 }
 function startOnline() {
   const { room, seat } = online, person = (p, i) => ({ name: cleanName(p.name, DEFAULT_NAMES[i]), look: cleanLook(p.look, i) });
@@ -812,7 +819,7 @@ function startOnline() {
   profile.update(p => addFriends(p, room.players.filter(q => q.seat !== seat).map(q => q.name), room.game, Date.now()));   // Social: who you played with lately
   if (room.game === 'croquet' && room.mode === 'teams') {
     // one player for every seat: the person in it, or a bot in a seat nobody took (a seat on room.bots that a person holds is theirs, with a bot playing it for now)
-    const players = Array.from({ length: room.seats }, (_, i) => { const p = room.players.find(q => q.seat === i); return p ? person(p, i) : botPlayer(i); });
+    const players = withBots(Array.from({ length: room.seats }, (_, i) => { const p = room.players.find(q => q.seat === i); return p ? person(p, i) : null; }));
     begin('croquet', players, { mine: [seat], send: sendMove }, room.court, { mode: 'teams', bots });
   } else {
     // the players in seat order. A seat given back before the start leaves a gap, so this phone's place is its place in that order, not its seat number
