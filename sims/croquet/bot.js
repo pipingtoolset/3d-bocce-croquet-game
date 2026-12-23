@@ -16,6 +16,8 @@
 // foot on (or with no foot, its own ball rolling on toward its wicket: a split), or send a stranded partner on its way.
 // In Teams, on the way down to the far stake, everyone plays alone: a bot goes only for a ball on its way to its wicket,
 // for the extra shot, and never sends (alone). The sending waits for the way back, when the teams are set.
+// With the sides set (the way back in Teams, a Race, doubles) its wickets still come first: it leaves its way for a ball
+// only to send it, and only when that ball is close (SEND_REACH).
 // It reads the grade of Coop's backyard as a person reads a putt: a shot at its wicket or a stake is aimed off by however
 // far the slope carries the ball (aimThrough).
 import { SEQ, WICKETS, STAKES, WICKET, R, makeWorld, reach } from './course.js';
@@ -151,9 +153,8 @@ function plainShots(s, world, court, from) {
     }
   }
   // a ball is worth hitting once its own ball is in the game (through wicket 1), and only while the turn's one hit is unused.
-  // On the way down in Teams, only a ball on its way to where it wants to be (alone, onWay). Otherwise a ball ahead of it,
-  // and a ball behind it (over 90 degrees off the line to where it wants to be) only if the bot might send it after the
-  // hit: its partner, or an opponent lying close to where that ball wants to be
+  // Only a ball on its way to where it wants to be (onWay); and, once the sides are set (not alone), a ball within
+  // SEND_REACH that it might send after the hit: its partner, or an opponent lying close to where that ball wants to be
   const sendable = o => { const og = goal(s, o.id); return partnerOf(s, me) === o.id || (og && dist(o, og.spot) <= SEND_NEAR); };
   const worthAiming = alone(s, me) ? o => !!g && onWay(from, o, g.spot) : o => !g || onWay(from, o, g.spot) || (sendable(o) && dist(from, o) <= SEND_REACH);
   const near = s.players[me].next === 0 || s.hit.length > 0 ? [] : world.balls.filter(o => o.id !== me && dist(from, o) <= HIT_RANGE && worthAiming(o))
