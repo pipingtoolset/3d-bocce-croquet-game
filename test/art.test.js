@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { COURTS } from '../sims/common/courts.js';
 import { LOOK_ORDER } from '../lib/figure.js';
+import { MALLETS, GRIPS, PATTERNS } from '../lib/profile.js';
 import { MOOD_LOOKS, CROQUET_ART, artOf, HERO_CROP, FACE_CROP } from '../lib/portraits.js';
 
 const file = p => readFileSync(new URL(`../${p}`, import.meta.url));
@@ -67,4 +68,16 @@ test('the pictures of sets 3 and 4 are all there and asked for', () => {
     const poster = file(`media/win-${g}.jpg`); assert.equal(poster[0], 0xff); assert.equal(poster[1], 0xd8);
     assert.ok((g === 'croquet' ? croquet : bocce).includes(`media/win-${g}.mp4`));
   }
+});
+
+test('set 5: every ready-made mallet, grip and bocce pattern has its picture, and Equipment shows them', () => {
+  const eq = read('ui/equipment.js');
+  for (const [list, kind] of [[MALLETS, 'mallet'], [GRIPS, 'grip'], [PATTERNS, 'bocce']]) {
+    for (const it of list) webp(`art/gear/${kind}-${it.id}.webp`, 12e3);
+    assert.ok(eq.includes('gearPicture(`' + kind + '-${x.id}`'), `${kind} pictures are shown`);
+  }
+  assert.equal(readdirSync(new URL('../art/gear/', import.meta.url)).length, MALLETS.length + GRIPS.length + PATTERNS.length, 'nothing in art/gear goes unused');
+  // every pattern that can be picked is one the 3D ball can wear
+  const kit = read('sims/common/kit.js');
+  for (const p of PATTERNS) if (p.id !== 'plain') assert.ok(kit.includes(`pattern === '${p.id}'`), `${p.id} is drawn on the ball`);
 });

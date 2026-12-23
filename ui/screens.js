@@ -39,7 +39,7 @@ export function choices(label, items, value, onPick, { cls = 'seg', face = null 
   const box = el('div', cls); box.setAttribute('role', 'radiogroup'); box.setAttribute('aria-label', label);
   for (const it of items) {
     const b = radio(btn(null, face ? null : it.name, () => onPick(it.id)), it.id === value);
-    b.tabIndex = it.id === value ? 0 : -1;
+    b.tabIndex = it.id === value || (it === items[0] && !items.some(x => x.id === value)) ? 0 : -1;   // nothing picked (a mix of the player's own): the first still takes the Tab key
     if (face) { b.setAttribute('aria-label', it.name); b.title = it.name; b.append(face(it)); }
     box.append(b);
   }

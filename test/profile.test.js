@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROFILE_KEY, MAX_RESULTS, MAX_FRIENDS, SHAFTS, BANDS, PATTERNS, blankProfile, cleanProfile, recordResult, addFriends, setGear, setSetting, malletColors, profileStore } from '../lib/profile.js';
+import { PROFILE_KEY, MAX_RESULTS, MAX_FRIENDS, SHAFTS, HEADS, BANDS, GRIPS, PATTERNS, MALLETS, GEAR, blankProfile, cleanProfile, recordResult, addFriends, setGear, setMallet, malletOf, setSetting, malletColors, profileStore } from '../lib/profile.js';
 
 /** A stand-in for localStorage. */
 function memory(start = {}) {
@@ -12,11 +12,11 @@ const result = (over = {}) => ({ id: '', at: 1000, game: 'croquet', court: 'Coop
 test('a new phone: version 1, the first of each gear list, vibration on, nothing played', () => {
   const p = blankProfile();
   assert.equal(p.v, 1);
-  assert.deepEqual(p.gear, { shaft: SHAFTS[0].id, bands: BANDS[0].id, pattern: PATTERNS[0].id });
+  assert.deepEqual(p.gear, { shaft: SHAFTS[0].id, head: HEADS[0].id, bands: BANDS[0].id, grip: GRIPS[0].id, pattern: PATTERNS[0].id });
   assert.deepEqual(p.settings, { vibrate: true, motion: 'auto', count: true });
   assert.deepEqual(p.stats, { croquet: { played: 0, won: 0, wickets: 0 }, bocce: { played: 0, won: 0 }, streak: 0, best: 0 });
   assert.deepEqual(p.results, []); assert.deepEqual(p.friends, []);
-  assert.ok(SHAFTS.length >= 5 && SHAFTS.length <= 6 && BANDS.length >= 5 && BANDS.length <= 6 && PATTERNS.length >= 5 && PATTERNS.length <= 6);
+  for (const list of Object.values(GEAR)) assert.ok(list.length >= 5 && list.length <= 7 && new Set(list.map(x => x.id)).size === list.length);
 });
 
 test('garbage in, a new profile out', () => {
@@ -29,7 +29,7 @@ test('a damaged record keeps what is sound and mends the rest', () => {
     stats: { croquet: { played: 3, won: 9, wickets: -4 }, bocce: 'lots', streak: 4, best: 1 },
     results: [result(), { game: 'chess', at: 1 }, null, { game: 'bocce' }, result({ game: 'bocce', winners: 'Ann', won: 'yes' })],
     friends: [{ name: '  Coop  ', game: 'bocce', at: 5 }, { name: '', at: 5 }, { name: 'Brad' }, 'Haus', { name: 'x'.repeat(80), game: 'golf', at: 6 }] });
-  assert.deepEqual(p.gear, { shaft: 'navy', bands: BANDS[0].id, pattern: PATTERNS[0].id });
+  assert.deepEqual(p.gear, { shaft: 'navy', head: HEADS[0].id, bands: BANDS[0].id, grip: GRIPS[0].id, pattern: PATTERNS[0].id });   // a record from before heads and grips: the stock ones
   assert.deepEqual(p.settings, { vibrate: false, motion: 'auto', count: true });
   assert.deepEqual(p.stats.croquet, { played: 3, won: 3, wickets: 0 });   // never more won than played
   assert.deepEqual(p.stats.bocce, { played: 0, won: 0 });
@@ -87,14 +87,29 @@ test('recent friends: newest first, each name once, twelve at most', () => {
 
 test('gear and settings: a pick on the list is kept, anything else changes nothing', () => {
   let p = setGear(blankProfile(), 'shaft', 'walnut'); p = setGear(p, 'bands', 'brass'); p = setGear(p, 'pattern', 'rings');
-  assert.deepEqual(p.gear, { shaft: 'walnut', bands: 'brass', pattern: 'rings' });
+  assert.deepEqual(p.gear, { shaft: 'walnut', head: 'chestnut', bands: 'brass', grip: 'black', pattern: 'rings' });
   assert.deepEqual(setGear(p, 'shaft', 'gold-plated').gear, p.gear); assert.deepEqual(setGear(p, 'power', 'max').gear, p.gear);
-  assert.deepEqual(malletColors(p), { shaft: '#6b4423', bands: '#c9a23a' });
-  assert.deepEqual(malletColors(null), { shaft: SHAFTS[0].hex, bands: BANDS[0].hex });
+  assert.deepEqual(malletColors(p), { shaft: '#6b4423', head: '#8a5a2b', bands: '#c9a23a', grip: '#2b2b2e' });
+  assert.deepEqual(malletColors(null), { shaft: SHAFTS[0].hex, head: HEADS[0].hex, bands: BANDS[0].hex, grip: GRIPS[0].hex });
   p = setSetting(p, 'vibrate', false); p = setSetting(p, 'motion', 'on');
   assert.deepEqual(p.settings, { vibrate: false, motion: 'on', count: true });
   assert.equal(setSetting(p, 'motion', 'fast').settings.motion, 'on');
-  for (const list of [SHAFTS, BANDS]) for (const c of list) assert.match(c.hex, /^#[0-9a-f]{6}$/);
+  for (const list of [SHAFTS, HEADS, BANDS, GRIPS]) for (const c of list) assert.match(c.hex, /^#[0-9a-f]{6}$/);
+});
+
+test('the eight ready-made mallets: each is a shaft, a head and bands off the lists, no two alike, and the first is a new phone\'s', () => {
+  assert.equal(MALLETS.length, 8);
+  assert.equal(new Set(MALLETS.map(m => `${m.shaft}/${m.head}/${m.bands}`)).size, 8);
+  for (const m of MALLETS) { assert.ok(SHAFTS.some(x => x.id === m.shaft) && HEADS.some(x => x.id === m.head) && BANDS.some(x => x.id === m.bands), m.id); assert.match(m.id, /^[a-z-]+$/); }
+  assert.equal(malletOf(blankProfile()), MALLETS[0].id); assert.equal(malletOf(null), MALLETS[0].id);
+  // the stock mallet's colours are the ones the 3D mallet is built with (MALLET in sims/common/kit.js)
+  assert.deepEqual(malletColors(null), { shaft: '#c9a063', head: '#8a5a2b', bands: '#e8e2d2', grip: '#2b2b2e' });
+  let p = setGear(blankProfile(), 'grip', 'cork'); p = setMallet(p, 'lake-house');
+  assert.deepEqual(p.gear, { shaft: 'navy', head: 'white', bands: 'red', grip: 'cork', pattern: 'plain' });   // the grip is its own pick
+  assert.equal(malletOf(p), 'lake-house');
+  assert.deepEqual(setMallet(p, 'gold-plated').gear, p.gear);
+  assert.equal(malletOf(setGear(p, 'bands', 'green')), '');   // a mix of the player's own is none of the eight
+  assert.equal(setGear(p, 'pattern', 'diamonds').gear.pattern, 'diamonds');
 });
 
 test('the store: reads, saves under sf.profile, survives a broken record', () => {

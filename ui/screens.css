@@ -17,7 +17,15 @@
 .s-swatches button[aria-checked="true"]{border-color:var(--blue);background:var(--pick);box-shadow:0 3px 0 var(--blue),inset 0 0 0 2px var(--blue)}
 .s-swatches button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--edge)}
 .s-swatch{display:block;width:100%;height:100%;border-radius:9px;border:2px solid rgba(23,50,31,.55)}
-.s-ball,.s-ball svg{display:block;width:100%;height:100%}
+/* pictured picks (art/gear): the picture fills the button, the ring round it says which is picked */
+.s-swatches{grid-template-columns:repeat(auto-fill,minmax(44px,1fr))}
+.s-tiles{display:grid;gap:8px}
+.s-four{grid-template-columns:repeat(4,minmax(0,1fr))}.s-six{grid-template-columns:repeat(6,minmax(0,1fr))}.s-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.s-tiles button{display:block;min-width:44px;min-height:44px;padding:0;overflow:hidden;background:#f4eedd;border:2px solid var(--edge);border-radius:14px;box-shadow:0 3px 0 var(--edge);touch-action:manipulation}
+.s-tiles button[aria-checked="true"]{border-color:var(--blue);box-shadow:0 3px 0 var(--blue),inset 0 0 0 3px var(--blue)}
+.s-tiles button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--edge)}
+.s-gear{display:block;width:100%;height:auto}
+.s-tiles button[aria-checked="true"] .s-gear{opacity:.999;outline:3px solid var(--blue);outline-offset:-3px;border-radius:12px}
 .s-order{display:flex;flex-wrap:wrap;gap:8px}
 .home .s-order .dot{width:22px;height:22px}
 
