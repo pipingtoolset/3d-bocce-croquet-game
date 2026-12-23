@@ -14,6 +14,8 @@
 // It knows a turn has one hit (once it is used, no ball is worth hitting) and that a hit is worth nothing
 // before its ball has run wicket 1 (USCA 5.3). After a hit it can lie, take a mallet head, send an opponent away with a
 // foot on (or with no foot, its own ball rolling on toward its wicket: a split), or send a stranded partner on its way.
+// In Teams, on the way down to the far stake, everyone plays alone: a bot goes only for a ball on its way to its wicket,
+// for the extra shot, and never sends (alone). The sending waits for the way back, when the teams are set.
 // It reads the grade of Coop's backyard as a person reads a putt: a shot at its wicket or a stake is aimed off by however
 // far the slope carries the ball (aimThrough).
 import { SEQ, WICKETS, STAKES, WICKET, R, makeWorld, reach } from './course.js';
@@ -33,7 +35,10 @@ import { enter, launch, placeAgainst, placeMalletHead, playMove } from './shots.
 // the same random draws: 88.9 percent of them before, 80.3 after, -9.6 percent (494 shots from 600 lawn positions in
 // all-bot Teams games, 8 draws each). The long, quick turf magnifies an error more than the grass does (-12 percent
 // there, -7 in the yard). test/croquet-bot.test.js holds it between -5 and -15 percent.
-export const AIM_ERR = 2.9, POWER_ERR = 0.115, SPIN_ERR = 0.15, MISHIT_ODDS = 0.08, MISHIT = 2.5;
+// Aim and pull widened by a fifth on 2026-12-19 (2.9 deg and 0.115 before), when bots on the way down in Teams stopped
+// going after balls out of their way (alone): the shots they set out to make got easier, so the same swing read only
+// -4.3 percent (0.957 in the test); this brings it back to -10 (0.900), and all-bot games back near the length they had.
+export const AIM_ERR = 3.48, POWER_ERR = 0.138, SPIN_ERR = 0.15, MISHIT_ODDS = 0.08, MISHIT = 2.5;
 // What the bot believes its aim is good for when it decides whether to shoot at a wicket (the old swing, so it still takes
 // on the wickets it used to and misses a few more of them).
 const PLAN_AIM_ERR = 1.2;
@@ -47,7 +52,11 @@ const SEND_PULL = 0.9;           // how hard it sends a ball away
 const SEND_NEAR = 2;             // it sends an opponent lying this close to where that ball wants to be, m,
 const NO_GOOD = -9;              // or when its own best shot scores worse than this (it would stop over 3 m from where it wants to be)
 const MIN_PULL = 0.04;           // the lightest swing the game plays
+// Teams, on the way down: a ball is on the bot's way if going by it adds no more than this to the trip to where the bot
+// lines up for its wicket (or to the far stake): 2 ft, or 15 percent of the trip if that is more (onWay)
+const DETOUR = 0.6, DETOUR_SHARE = 0.15;
 const D2R = Math.PI / 180, GAP = WICKET.width - 2 * WICKET.wire;
+const FAR = SEQ.findIndex(t => t.type === 'stake' && t.post === 'turn');
 
 /** A small repeatable random source (mulberry32): the same seed gives the same numbers, each in [0, 1). @param {number} seed */
 export function seeded(seed) {
@@ -59,6 +68,19 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const headingTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z) / D2R;
 const spotOf = b => ({ x: b.x, z: b.z });
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Teams, on the way down (Coop, 2026-12-19): everyone plays alone as far as the far stake, and the order the balls reach
+ * it sets the partners, so any ball on the lawn may yet be this one's partner. Until its own ball has hit the far stake a
+ * bot takes a hit only on its way to its wicket, for the extra shot, and never sends. On the way back, with the teams set,
+ * it goes for balls and sends them as before.
+ */
+const alone = (s, id) => s.mode === 'teams' && s.players[id].next <= FAR;
+/** Is ball o on the way from `from` to `to`: does going by it add no more than DETOUR, or DETOUR_SHARE of the trip? */
+function onWay(from, o, to) {
+  const trip = dist(from, to);
+  return dist(from, o) + dist(o, to) - trip <= Math.max(DETOUR, DETOUR_SHARE * trip);
+}
 
 /** The pull that rolls a ball that far on the level of that court (a full pull if it cannot go that far). */
 function pullFor(metres, court) {
@@ -127,12 +149,14 @@ function plainShots(s, world, court, from) {
       shots.push(at(g.spot, 0), at(g.spot, -0.12 * dist(from, g.spot)), at({ x: g.spot.x + side * 0.6, z: g.spot.z }, 0));
     }
   }
-  // a ball is worth hitting once its own ball is in the game (through wicket 1), and only while the turn's one hit is unused;
-  // a ball behind it (over 90 degrees off the line to where it wants to be) only if the bot might send it after the hit:
-  // its partner, or an opponent lying close to where that ball wants to be
+  // a ball is worth hitting once its own ball is in the game (through wicket 1), and only while the turn's one hit is unused.
+  // On the way down in Teams, only a ball on its way to where it wants to be (alone, onWay). Otherwise a ball ahead of it,
+  // and a ball behind it (over 90 degrees off the line to where it wants to be) only if the bot might send it after the
+  // hit: its partner, or an opponent lying close to where that ball wants to be
   const ahead = o => !g || Math.abs(((headingTo(from, o) - headingTo(from, g.spot)) % 360 + 540) % 360 - 180) <= 90;
   const sendable = o => { const og = goal(s, o.id); return partnerOf(s, me) === o.id || (og && dist(o, og.spot) <= SEND_NEAR); };
-  const near = s.players[me].next === 0 || s.hit.length > 0 ? [] : world.balls.filter(o => o.id !== me && dist(from, o) <= HIT_RANGE && (ahead(o) || sendable(o)))
+  const worthAiming = alone(s, me) ? o => !!g && onWay(from, o, g.spot) : o => ahead(o) || sendable(o);
+  const near = s.players[me].next === 0 || s.hit.length > 0 ? [] : world.balls.filter(o => o.id !== me && dist(from, o) <= HIT_RANGE && worthAiming(o))
     .sort((p, q) => dist(from, p) - dist(from, q) || p.id - q.id).slice(0, HIT_MOST);
   for (const o of near) shots.push({ ...at(o, HIT_PAST), ball: o.id });
   if (!shots.length) shots.push({ a: 0, p: 0.3 });
@@ -271,6 +295,8 @@ function decide(s, world, court, quick = false) {
   placeMalletHead(scratch, b, scratch.get(oid), g ? headingTo(o, g.spot) : 0);
   const mallet = bestPlain(s, world, court, spotOf(b), 'mallet'), lie = quick ? mallet : bestPlain(s, world, court, here, 'lie');
   let pick = mallet.score >= lie.score ? mallet : lie;
+  // on the way down in Teams the hit is for its own extra shot only: no send (alone)
+  if (alone(s, me)) return pick;
   const mate = partnerOf(s, me) === oid;
   // an opponent well placed for its own wicket, or no good shot of our own: send it away, foot on, or split with no foot
   if (!mate && og && (dist(o, og.spot) <= SEND_NEAR || (!quick && pick.score < NO_GOOD))) {
