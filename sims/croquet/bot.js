@@ -55,6 +55,7 @@ const MIN_PULL = 0.04;           // the lightest swing the game plays
 // Teams, on the way down: a ball is on the bot's way if going by it adds no more than this to the trip to where the bot
 // lines up for its wicket (or to the far stake): 2 ft, or 15 percent of the trip if that is more (onWay)
 const DETOUR = 0.6, DETOUR_SHARE = 0.15;
+const SEND_REACH = 3;            // with the sides set, it leaves its way only for a ball it would send, and only this close, m
 const D2R = Math.PI / 180, GAP = WICKET.width - 2 * WICKET.wire;
 const FAR = SEQ.findIndex(t => t.type === 'stake' && t.post === 'turn');
 
@@ -153,9 +154,8 @@ function plainShots(s, world, court, from) {
   // On the way down in Teams, only a ball on its way to where it wants to be (alone, onWay). Otherwise a ball ahead of it,
   // and a ball behind it (over 90 degrees off the line to where it wants to be) only if the bot might send it after the
   // hit: its partner, or an opponent lying close to where that ball wants to be
-  const ahead = o => !g || Math.abs(((headingTo(from, o) - headingTo(from, g.spot)) % 360 + 540) % 360 - 180) <= 90;
   const sendable = o => { const og = goal(s, o.id); return partnerOf(s, me) === o.id || (og && dist(o, og.spot) <= SEND_NEAR); };
-  const worthAiming = alone(s, me) ? o => !!g && onWay(from, o, g.spot) : o => ahead(o) || sendable(o);
+  const worthAiming = alone(s, me) ? o => !!g && onWay(from, o, g.spot) : o => !g || onWay(from, o, g.spot) || (sendable(o) && dist(from, o) <= SEND_REACH);
   const near = s.players[me].next === 0 || s.hit.length > 0 ? [] : world.balls.filter(o => o.id !== me && dist(from, o) <= HIT_RANGE && worthAiming(o))
     .sort((p, q) => dist(from, p) - dist(from, q) || p.id - q.id).slice(0, HIT_MOST);
   for (const o of near) shots.push({ ...at(o, HIT_PAST), ball: o.id });

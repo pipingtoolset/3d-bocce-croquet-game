@@ -214,6 +214,27 @@ test('on the way back, with the teams set, a bot still goes out of its way for a
   const after = botMove(s, w, 'yard', () => 0.5);
   assert.ok(after.k !== undefined && after.o === 1, `it chose ${after.k ?? 'its own shot'} after the hit`);
 });
+// Wickets first, with the sides set too (Matthew, 2026-12-22: bots still put other balls ahead of their wickets). On the
+// way back in Teams, and all through a Race, a bot leaves its way for a ball only to send it, and only within 10 ft.
+const frontOf = next => { const t = SEQ[next], k = WICKETS.find(q => q.id === t.gate); return { x: k.x, z: k.z - t.dir * 0.9 }; };
+test('on the way back a bot does not cross the lawn for an opponent: it goes to its wicket', () => {
+  // from an all-bot game in the backyard: Blue, wanting wicket 12, is partnered with Red; Yellow, an opponent, lies 11 ft
+  // off across the lawn. The bot used to go and hit it.
+  const { s, w } = teamsLie('yard', [{ next: 11, x: 2.339, z: 10.993 }, { next: 13, x: 0.182, z: 3.963 }, { next: 10, x: 3.247, z: 12.031 }, { next: 11, x: -0.426, z: 8.998 }], { order: [2, 0, 1, 3] });
+  assert.equal(partnerOf(s, 0), 1);
+  const front = frontOf(11), before = gap(w.get(0), front), { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, null, 'it went across for Yellow');
+  assert.ok(result.wickets > 0 || gap(w.get(0), front) < before, `${gap(w.get(0), front).toFixed(2)} m from the front of its wicket`);
+});
+test('in a Race a bot does not go 15 ft down the lawn for the other ball: it goes to its wicket', () => {
+  // from an all-bot Race of two in the backyard: Blue wants wicket 12, Red lies 15 ft further on. The bot used to go for it.
+  const s = newMatch({ count: 2 }), w = makeWorld('yard');
+  for (const p of s.players) enter(s, w, p.id);
+  for (const [id, { next, x, z }] of [{ next: 11, x: 3.223, z: 10.336 }, { next: 12, x: 3.166, z: 5.804 }].entries()) { const b = w.get(id); b.x = x; b.z = z; s.players[id].next = next; }
+  const front = frontOf(11), before = gap(w.get(0), front), { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, null, 'it went for Red');
+  assert.ok(result.wickets > 0 || gap(w.get(0), front) < before, `${gap(w.get(0), front).toFixed(2)} m from the front of its wicket`);
+});
 test('a bot counts on hitting a ball up to about 14 ft away and less often beyond, as it plans its wickets', () => {
   assert.equal(hitOdds(3), 1); assert.equal(hitOdds(4.3), 1);
   assert.ok(hitOdds(5) < hitOdds(4.5) && hitOdds(4.5) < 1);
