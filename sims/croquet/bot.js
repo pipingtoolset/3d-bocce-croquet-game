@@ -5,15 +5,17 @@
 //
 // What it weighs, in the spirit of six-wicket tactics played under Coop's house rules:
 //   its own wickets and stakes first; where its ball stops for the next one;
-//   a hit for what it leads to: a turn has one hit and it earns one more shot (or a send), so a shot that hits a ball is
-//   worth what the bot would make of that shot, less the odds of missing the ball and the cost of a longer next shot
-//   (hitWorth). A ball out of its way is not worth going for; one on its way, or an opponent's ball worth sending, is;
+//   a hit for what it leads to: each other ball earns one more shot (or a send) once in a turn, so a shot that hits a
+//   ball is worth what the bot would make of that shot, less the odds of missing the ball and the cost of a longer next
+//   shot (hitWorth). A ball out of its way is not worth going for; one on its way, or an opponent's ball worth sending, is;
 //   while the turn goes on, a ball it has not used yet lying near where it stops (a pivot or pioneer to keep a break going);
 //   when the turn ends, not leaving its ball close to an opponent's (who would send it away) and not losing a bonus shot by
 //   running a ball off the lawn (USCA 8.1); half a wicket for a ball stopped in the jaws (it finishes next shot, USCA 4.1).
-// It knows a turn has one hit (once it is used, no ball is worth hitting) and that a hit is worth nothing
-// before its ball has run wicket 1 (USCA 5.3). After a hit it can lie, take a mallet head, send an opponent away with a
-// foot on (or with no foot, its own ball rolling on toward its wicket: a split), or send a stranded partner on its way.
+// It knows which balls it has used this turn (each earns the choice once, and a used ball is not worth hitting again: Coop's
+// rule, back on 2026-12-31 in place of one hit a turn) and that a hit is worth nothing before its ball has run wicket 1
+// (USCA 5.3). It values a hit by the plain shot it earns and does not count on a second hit after it (hitWorth).
+// After a hit it can lie, take a mallet head, send an opponent away with a foot on (or with no foot, its own ball rolling
+// on toward its wicket: a split), or send a stranded partner on its way.
 // In Teams, on the way down to the far stake, everyone plays alone: a bot goes only for a ball on its way to its wicket,
 // for the extra shot, and never sends (alone). The sending waits for the way back, when the teams are set.
 // With the sides set (the way back in Teams, a Race, doubles) its wickets still come first: it leaves its way for a ball
@@ -137,8 +139,11 @@ function copyOf(world, court) {
   return w;
 }
 
-/** The plain shots worth trying with the striker's ball lying at from: each is an aim and a pull. @returns {Shot[]} */
-function plainShots(s, world, court, from) {
+/**
+ * The plain shots worth trying with the striker's ball lying at from: each is an aim and a pull. balls: also the shots at
+ * another ball (false for the quick look after a hit, which is at its own wicket or stake only). @returns {Shot[]}
+ */
+function plainShots(s, world, court, from, balls = true) {
   const me = s.turn, g = goal(s, me), shots = [];
   const at = (to, extra) => ({ a: headingTo(from, to), p: pullFor(Math.max(0.1, dist(from, to) + extra), court) });
   const through = (to, extra) => { const p = pullFor(Math.max(0.1, dist(from, to) + extra), court); return { a: aimThrough(court, from, to, p), p }; };
@@ -152,12 +157,12 @@ function plainShots(s, world, court, from) {
       shots.push(at(g.spot, 0), at(g.spot, -0.12 * dist(from, g.spot)), at({ x: g.spot.x + side * 0.6, z: g.spot.z }, 0));
     }
   }
-  // a ball is worth hitting once its own ball is in the game (through wicket 1), and only while the turn's one hit is unused.
+  // a ball it has not used this turn is worth hitting, once its own ball is in the game (through wicket 1).
   // Only a ball on its way to where it wants to be (onWay); and, once the sides are set (not alone), a ball within
   // SEND_REACH that it might send after the hit: its partner, or an opponent lying close to where that ball wants to be
   const sendable = o => { const og = goal(s, o.id); return partnerOf(s, me) === o.id || (og && dist(o, og.spot) <= SEND_NEAR); };
   const worthAiming = alone(s, me) ? o => !!g && onWay(from, o, g.spot) : o => !g || onWay(from, o, g.spot) || (sendable(o) && dist(from, o) <= SEND_REACH);
-  const near = s.players[me].next === 0 || s.hit.length > 0 ? [] : world.balls.filter(o => o.id !== me && dist(from, o) <= HIT_RANGE && worthAiming(o))
+  const near = !balls || s.players[me].next === 0 ? [] : world.balls.filter(o => o.id !== me && !s.hit.includes(o.id) && dist(from, o) <= HIT_RANGE && worthAiming(o))
     .sort((p, q) => dist(from, p) - dist(from, q) || p.id - q.id).slice(0, HIT_MOST);
   for (const o of near) shots.push({ ...at(o, HIT_PAST), ball: o.id });
   if (!shots.length) shots.push({ a: 0, p: 0.3 });
@@ -171,7 +176,7 @@ function tryMove(s, world, court, move, option) {
   return { c, w, ...playMove(c, w, move) };
 }
 
-const PIVOT = 3, PIVOT_V = 10;       // while the turn goes on and its one hit is unused, a ball within 3 m of where it stops: up to +10
+const PIVOT = 3, PIVOT_V = 10;       // a ball not yet used, within 3 m of where the ball stops while the turn goes on: up to +10
 const EXPOSED = 2.5, EXPOSED_V = 8;  // its ball left within 2.5 m of an opponent's when the turn ends: up to -8 each
 const HALF_WICKET = 45;              // stopped in the jaws of its wicket: half the worth of running it
 const LOST_BONUS = 60;               // ran a wicket or the far stake but put a ball off the lawn, which ends the turn
@@ -197,8 +202,8 @@ function worth(t, me) {
   if (!b || c.phase === 'over') return v;
   const others = w.balls.filter(o => o.id !== me && c.players[o.id] && !c.players[o.id].finished);
   if (!result.turnOver && c.turn === me) {   // the break goes on: a fresh ball close by is the next shot after this one
-    if (c.players[me].next > 0 && c.phase === 'stroke' && c.hit.length === 0) {
-      const near = others.reduce((m, o) => Math.min(m, dist(b, o)), Infinity);
+    if (c.players[me].next > 0 && c.phase === 'stroke') {
+      const near = others.filter(o => !c.hit.includes(o.id)).reduce((m, o) => Math.min(m, dist(b, o)), Infinity);
       if (near < PIVOT) v += PIVOT_V * (1 - near / PIVOT);
     }
   } else {                                      // the turn is over: do not leave the ball where an opponent can use it
@@ -210,26 +215,29 @@ function worth(t, me) {
 
 /**
  * The best plain shot from a spot, tried after the choice it follows (if any). A shot that runs its wicket or reaches its
- * stake comes before any that does not, whatever the scores: it earns the next shot and keeps the turn's hit in hand,
- * which hitWorth, looking one shot past a hit, would otherwise not see. @returns {Pick}
+ * stake comes before any that does not, whatever the scores: it earns the next shot and keeps the balls it has not used
+ * in hand, which hitWorth, looking one shot past a hit, would otherwise not see. quick: the look after a hit, for
+ * hitWorth: no shot at another ball, and a ball met on the way is not looked past (so the look ends there, however many
+ * balls are still unused). @returns {Pick}
  */
-function bestPlain(s, world, court, from, option) {
+function bestPlain(s, world, court, from, option, quick = false) {
   let best = null, bestMade = false;
-  for (const shot of plainShots(s, world, court, from)) {
+  for (const shot of plainShots(s, world, court, from, !quick)) {
     const move = { by: s.turn, a: shot.a, p: shot.p, from }, t = tryMove(s, world, court, move, option);
     const made = t.result.wickets > 0 || !!t.result.stake;
     if (bestMade && !made) continue;   // it cannot come first, so it is not worth scoring (the wicket shots are tried first)
-    const score = t.c.phase === 'choose' && t.c.turn === s.turn ? hitWorth(s, world, court, shot, move, option, t) : worth(t, s.turn);
+    const score = !quick && t.c.phase === 'choose' && t.c.turn === s.turn ? hitWorth(s, world, court, shot, move, option, t) : worth(t, s.turn);
     if (!best || (made && !bestMade) || (made === bestMade && score > best.score)) { best = { a: shot.a, p: shot.p, from, score, option }; bestMade = made; }
   }
   return best;
 }
 
 /**
- * What a shot that hits a ball is worth. The hit earns one more shot (or a send) and nothing else, so it is worth the
- * shot the bot would then play (a quick look with decide), less HIT_COST. When the shot is aimed at that ball, the bot
- * may miss it (hitOdds); a miss is scored as a shot that passes the ball by on either side and stops, with the turn
- * over. t is the shot played with a perfect swing.
+ * What a shot that hits a ball is worth. The hit earns one more shot (or a send), so it is worth the shot the bot would
+ * then play (a quick look with decide: a shot at its own wicket or stake, never at another ball it has not used, so a
+ * second hit is a bonus it does not count on and the look is one shot deep), less HIT_COST. When the shot is aimed at
+ * that ball, the bot may miss it (hitOdds); a miss is scored as a shot that passes the ball by on either side and stops,
+ * with the turn over. t is the shot played with a perfect swing.
  */
 function hitWorth(s, world, court, shot, move, option, t) {
   const me = s.turn, next = decide(t.c, t.w, court, true);
@@ -289,12 +297,12 @@ function bestSend(s, world, court, oid, kind, option) {
  */
 function decide(s, world, court, quick = false) {
   const me = s.turn, here = spotOf(world.get(me));
-  if (s.phase !== 'choose') return s.send && world.get(s.send.ball) ? bestSend(s, world, court, s.send.ball, s.send.kind, null) : bestPlain(s, world, court, here, null);
+  if (s.phase !== 'choose') return s.send && world.get(s.send.ball) ? bestSend(s, world, court, s.send.ball, s.send.kind, null) : bestPlain(s, world, court, here, null, quick);
   const oid = s.pending.ball, o = world.get(oid), g = goal(s, me), og = goal(s, oid);
   // where it lies, or a mallet head from the ball it hit, on the side of where it wants to go next
   const scratch = copyOf(world, court), b = scratch.get(me);
   placeMalletHead(scratch, b, scratch.get(oid), g ? headingTo(o, g.spot) : 0);
-  const mallet = bestPlain(s, world, court, spotOf(b), 'mallet'), lie = quick ? mallet : bestPlain(s, world, court, here, 'lie');
+  const mallet = bestPlain(s, world, court, spotOf(b), 'mallet', quick), lie = quick ? mallet : bestPlain(s, world, court, here, 'lie');
   let pick = mallet.score >= lie.score ? mallet : lie;
   // on the way down in Teams the hit is for its own extra shot only: no send (alone)
   if (alone(s, me)) return pick;

@@ -146,9 +146,32 @@ test('a bot still takes a hit that is on its way: a ball in front of its next wi
   const { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
   assert.equal(result.hit, 1);
 });
+// Each ball once a turn (2026-12-31): Blue, past wicket 2 and going for wicket 3, has already used Red this turn. Red lies
+// level with Blue, 8 ft to its right; Black lies 4 1/2 ft in front of wicket 3, on Blue's way.
+function oneUsed(used) {
+  const s = newMatch({ count: 3 }), w = makeWorld('yard');
+  for (const p of s.players) { enter(s, w, p.id); p.next = 2; }
+  const put = (id, x, z) => { const b = w.get(id); b.x = x; b.z = z; };
+  put(0, 0, WICKETS[1].z + 0.8); put(1, 2.5, WICKETS[1].z + 0.8); put(2, W3.x + 0.3, W3.z - 1.4);
+  s.hit = used.slice();
+  return { s, w };
+}
+test('each ball once a turn: with one ball used, a bot still takes a second ball that is on its way', () => {
+  const { s, w } = oneUsed([1]), { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, 2, 'it passed up Black'); assert.equal(s.phase, 'choose'); assert.deepEqual(s.hit, [1, 2]);
+});
+test('each ball once a turn: a bot does not shoot at a ball it has used, it plays on for its wicket', () => {
+  const { s, w } = oneUsed([1, 2]), before = gap(w.get(0), W3_FRONT), m = botMove(s, w, 'yard', () => 0.5);
+  for (const id of [1, 2]) {   // its line is not through the middle of either used ball
+    const o = w.get(id), off = Math.abs(Math.atan2(o.x - m.from.x, o.z - m.from.z) * 180 / Math.PI - m.a);
+    assert.ok(off > 1, `aimed ${off.toFixed(2)} degrees off ball ${id}`);
+  }
+  const { result } = playMove(s, w, m);
+  assert.equal(result.hit, null); assert.ok(gap(w.get(0), W3_FRONT) < before - 2, `${gap(w.get(0), W3_FRONT).toFixed(2)} m from the front of wicket 3`);
+});
 // A lie from an all-bot game on the turf: Blue 9 in short of wicket 7 (the far stake beyond it), Red 5 ft back, in front
 // of wicket 6. Going back to hit Red would give Blue a run at wicket 7 and the stake in one shot; running wicket 7 now
-// earns the next shot with the turn's hit still in hand.
+// earns the next shot with Red still in hand.
 test('a bot runs its wicket when it can, rather than go back for a hit', () => {
   const s = newMatch({ count: 2 }), w = makeWorld('turf');
   for (const p of s.players) enter(s, w, p.id);

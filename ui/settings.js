@@ -9,8 +9,8 @@ import { BRAND } from '../lib/brand.js';
 const HOW = {
   croquet: ['Run the nine wickets in order, out to the far stake and back to the home stake: 14 wickets in all.',
     'Aim first, then set the power: pull down and let go. Lean the pull to one side and the ball curls the other way.',
-    'A wicket or the far stake gives you one more shot.',
-    'Hit another ball and you pick one of four: send it with your foot on your ball, send it with no foot, set up a mallet head away, or play it here. One hit a turn.',
+    'A wicket or the far stake gives you one more shot. After the far stake your ball is set just to its left for the shot home.',
+    'Hit another ball and you pick one of four: send it with your foot on your ball, send it with no foot, set up a mallet head away, or play it here. Each ball once a turn.',
     'In Coop\'s backyard a ball off the lawn ends your turn, unless it had hit a ball first or the shot was a send. At the beach club it banks off the curb.',
     'Teams: the order the balls hit the far stake sets the partners. Race: first home wins, and four players play doubles.'],
   bocce: ['Roll your balls closer to the yellow pallino than the other side. First to 11.',

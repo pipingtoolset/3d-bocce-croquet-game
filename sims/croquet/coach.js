@@ -16,7 +16,7 @@ export const TIPS = {
   aim: { via: 'hint', line: 'Your first shot. Drag left or right to line up on the ring on the grass: that is your next wicket. Then tap Set power.' },
   power: { via: 'hint', line: 'Now pull down anywhere on the lawn and let go: the further the pull, the harder the shot. The bar shows how far the ball will roll, in feet and inches.' },
   wicket: { via: 'hint', line: 'Through the wicket: that earned you this one more shot. The ring has moved to your next wicket.' },
-  hit: { via: 'hint', after: true, line: 'Pick one of four: send their ball away, foot on or no foot (that is your shot), or set up a mallet head away or play it here and take one shot. Only your first hit in a turn earns this.' },
+  hit: { via: 'hint', after: true, line: 'Pick one of four: send their ball away, foot on or no foot (that is your shot), or set up a mallet head away or play it here and take one shot. Each other ball earns this once a turn.' },
   pass: { via: 'pop', icon: '\u{1F501}', title: 'Turn over', line: 'Everyone plays in colour order, then it is you again. Run the wickets out to the far stake and back to the home stake.', seconds: 5 },
 };
 
