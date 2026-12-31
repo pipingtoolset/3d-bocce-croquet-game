@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeWorld, R, MASS, START, LAWN, MALLET_HEAD, WICKETS, speedFor } from '../sims/croquet/course.js';
+import { makeWorld, R, MASS, START, LAWN, MALLET_HEAD, WICKETS, STAKES, speedFor } from '../sims/croquet/course.js';
 import { newMatch } from '../sims/croquet/rules.js';
-import { FOOT_SHARE, ROLL_SHARE, dir, enter, placeAgainst, placeMalletHead, launch, sendSpeed, advance, bringIn, removeOut, playMove } from '../sims/croquet/shots.js';
+import { FOOT_SHARE, ROLL_SHARE, STAKE_SPOT, dir, enter, placeAgainst, placeMalletHead, launch, sendSpeed, advance, bringIn, removeOut, setByStake, playMove } from '../sims/croquet/shots.js';
 
 // two balls on the level beach-club turf, off the centre line so no wicket is in the way
 const two = (court = 'turf') => { const w = makeWorld(court), a = w.add(0, 1.5, 3, R, MASS), b = w.add(1, 1.5, 5, R, MASS); return { w, a, b }; };
@@ -118,6 +118,64 @@ test('playMove brings a ball in, and takes a ball that went out off the lawn', (
   s.players[1].next = 15; const o = w.get(1); o.x = 0; o.z = 2;   // ball 1 lies up the lawn from the home stake, which is all it has left
   const t = playMove(s, w, { by: 1, a: 180, p: 0.5, from: { x: 0, z: 2 } });
   assert.deepEqual(t.result.out, [1]); assert.equal(w.get(1), undefined); assert.deepEqual(s.winner, [1]);
+});
+// ---- the far stake: the ball that hits it is set down just to its left, facing home (Coop, 2026-12-31) ----
+const FAR_STAKE = STAKES.turn, W7 = WICKETS.find(k => k.id === 'w7');
+/** A match of that many, every ball in play, Blue through wicket 7 and lying 2 ft in front of the far stake. */
+function atFarStake(court, count = 2) {
+  const s = newMatch({ count }), w = makeWorld(court);
+  for (const p of s.players) enter(s, w, p.id);
+  s.players[0].next = 7; const b = w.get(0); b.x = 0; b.z = FAR_STAKE.z - 0.6;
+  return { s, w, b };
+}
+test('the spot by the far stake: a mallet head to its left as the player faces home, level with it, on the lawn', () => {
+  assert.ok(near(FAR_STAKE.x - STAKE_SPOT.x, MALLET_HEAD) && STAKE_SPOT.z === FAR_STAKE.z);
+  // left, facing home: wickets 3 and 5, on the right-hand side going out, are on that side of the lawn (-x)
+  assert.ok(STAKE_SPOT.x < FAR_STAKE.x && WICKETS.find(k => k.id === 'w3').x < 0);
+  assert.ok(Math.abs(STAKE_SPOT.x) < LAWN.half - MALLET_HEAD && STAKE_SPOT.z < LAWN.len - MALLET_HEAD);
+});
+for (const court of ['yard', 'turf']) test(`hitting the far stake on ${court}: the ball is set down on the spot and plays its next shot from there`, () => {
+  const { s, w, b } = atFarStake(court);
+  const { result, moved } = playMove(s, w, { by: 0, a: 0, p: 0.5, from: { x: b.x, z: b.z } });
+  assert.equal(result.stake, 'turn'); assert.deepEqual(result.atStake, [0]); assert.deepEqual(moved, []);
+  assert.deepEqual([b.x, b.z], [STAKE_SPOT.x, STAKE_SPOT.z]);
+  assert.equal(s.turn, 0); assert.equal(s.strokes, 1); assert.equal(s.players[0].next, 8);
+});
+test('from the spot the shot home is open: a straight ball runs wicket 7 on the level turf, and the stake is on its right', () => {
+  const { s, w, b } = atFarStake('turf');
+  playMove(s, w, { by: 0, a: 0, p: 0.3, from: { x: b.x, z: b.z } });
+  const a = Math.atan2(W7.x - b.x, W7.z - b.z) * 180 / Math.PI, u = dir(a);
+  // the stake lies on the right of the line of aim (a right-handed player stands on its left), clear of the swing
+  const side = (FAR_STAKE.x - b.x) * u.z - (FAR_STAKE.z - b.z) * u.x;
+  assert.ok(side < -0.15, `the stake is ${(-side).toFixed(2)} m to the right of the line`);
+  const { result } = playMove(s, w, { by: 0, a, p: 0.3, from: { x: b.x, z: b.z } });
+  assert.equal(result.wickets, 1, 'it did not run wicket 7'); assert.equal(s.players[0].next, 9);
+});
+test('a ball that glances off the far stake and runs off the lawn is set down by the stake, and the turn goes on', () => {
+  const { s, w, b } = atFarStake('yard');
+  // aimed to clip the stake's edge at full power: it carries on past the end of the lawn
+  const a = Math.atan2(0.055, FAR_STAKE.z - b.z) * 180 / Math.PI;
+  const { result, moved } = playMove(s, w, { by: 0, a, p: 1, from: { x: b.x, z: b.z } });
+  assert.equal(result.stake, 'turn'); assert.equal(result.offEnds, false); assert.deepEqual(moved, []);
+  assert.deepEqual([b.x, b.z], [STAKE_SPOT.x, STAKE_SPOT.z]); assert.equal(s.turn, 0); assert.equal(s.strokes, 1);
+});
+test('setByStake: a second ball, or one that finds a ball lying on the spot, goes a ball\'s width further left', () => {
+  const w = makeWorld('turf'), a = w.add(0, 2, 2, R, MASS), b = w.add(1, 3, 3, R, MASS), c = w.add(2, -3, 3, R, MASS);
+  assert.deepEqual(setByStake(w, [1, 0, 7]), [1, 0]);   // in the order given; a ball that is not on the lawn is passed over
+  assert.deepEqual([b.x, b.z], [STAKE_SPOT.x, STAKE_SPOT.z]);
+  assert.ok(a.z === STAKE_SPOT.z && a.x < b.x && apart(a, b) >= 2 * R, `second ball at ${a.x}`);
+  assert.deepEqual(setByStake(w, [2]), [2]);
+  assert.ok(c.z === STAKE_SPOT.z && c.x < a.x && apart(c, a) >= 2 * R && apart(c, b) >= 2 * R, `third ball at ${c.x}`);
+  assert.deepEqual([b.x, b.z], [STAKE_SPOT.x, STAKE_SPOT.z]);   // nobody already there was moved
+});
+test('a ball knocked into the far stake by another is set down beside it too; the ball that knocked it stays put', () => {
+  const { s, w } = atFarStake('turf', 3);
+  s.players[0].next = 3; s.players[1].next = 7;
+  const blue = w.get(0), red = w.get(1); red.x = 0; red.z = FAR_STAKE.z - 0.3; blue.x = 0; blue.z = FAR_STAKE.z - 1.2;
+  const { result } = playMove(s, w, { by: 0, a: 0, p: 0.35, from: { x: blue.x, z: blue.z } });
+  assert.equal(result.hit, 1); assert.deepEqual(result.atStake, [1]); assert.equal(s.players[1].next, 8);
+  assert.deepEqual([red.x, red.z], [STAKE_SPOT.x, STAKE_SPOT.z]);
+  assert.ok(apart(blue, STAKE_SPOT) > 2 * R, 'Blue was moved as well');
 });
 test('placeAgainst on the curbed lawn never sets the striker\'s ball down in the concrete; in the backyard it may sit just past the boundary', () => {
   const w = makeWorld('turf'), a = w.add(0, 0, 3, R, MASS), b = w.add(1, LAWN.half - R, 10, R, MASS);   // the other ball lies against the curb

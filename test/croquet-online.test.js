@@ -11,8 +11,8 @@ globalThis.Image = /** @type {any} */ (class { constructor() { this.complete = t
 const { THREE } = await import('../lib/stage.js');
 const { createCroquet } = await import('../sims/croquet/game.js');
 const { forfeitTurn } = await import('../sims/croquet/rules.js');
-const { makeWorld, R, MASS } = await import('../sims/croquet/course.js');
-const { playMove } = await import('../sims/croquet/shots.js');
+const { makeWorld, R, MASS, STAKES } = await import('../sims/croquet/course.js');
+const { playMove, STAKE_SPOT } = await import('../sims/croquet/shots.js');
 
 const noop = () => {};
 const NAMES = ['Ann', 'Bob', 'Cap', 'Brad'], LOOK = ['polo', 'shades', 'cap', 'brad'];
@@ -334,4 +334,61 @@ test('USCA: a ball off the backyard lawn ends the turn, and the phone says so', 
   assert.ok(until(() => sent.length >= 1, 60), `stuck in "${game.phase}"`);
   assert.match(sent[0].line, /off the lawn and comes back in: turn over/);
   assert.equal(sent[0].after.s.turn, 1);
+});
+test('each ball once a turn: a second ball gives the choice too, and the phone says so when a ball already hit is hit again', () => {
+  const { game, sent, until } = phone(0, [1, 2, 3], { court: 'turf' });
+  assert.ok(until(() => game.phase === 'aim', 10));
+  for (const q of game.state.players) q.next = 1;   // every ball through wicket 1, so a hit earns the choice
+  game.put(0, 2, 5); game.put(1, -2.5, 3); game.put(2, -2.5, 4); game.put(3, -2.5, 2);
+  /** Set that ball 2 ft up the lawn from Blue and play Blue straight into it. */
+  const into = o => { const b = game.world().get(0); game.put(o, b.x, b.z + 0.6); game.stroke(0.35, 0); };
+  into(1); assert.ok(until(() => game.phase === 'choose', 30), `stuck in "${game.phase}"`);
+  assert.match(sent[0].line, /Hit [^:·]+: send them, set up, or play it here/); assert.deepEqual(game.state.hit, [1]);
+  game.choose('lie'); assert.ok(until(() => game.phase === 'aim', 10));
+  into(2); assert.ok(until(() => sent.length >= 2 && game.phase === 'choose', 30), `stuck in "${game.phase}"`);
+  assert.match(sent[1].line, /Hit [^:·]+: send them, set up, or play it here/); assert.deepEqual(game.state.hit, [1, 2]);
+  assert.equal(game.state.turn, 0);
+  game.choose('lie'); assert.ok(until(() => game.phase === 'aim', 10));
+  into(1); assert.ok(until(() => sent.length >= 3, 30), `stuck in "${game.phase}"`);
+  assert.match(sent[2].line, /Hit [^:·]+ again: already hit this turn, no extra shot/);
+  assert.equal(sent[2].after.s.turn, 1); assert.deepEqual(sent[2].after.s.hit, []);
+});
+test('each ball once a turn: hit a ball, take the mallet head, hit a second ball: the second gives the choice too', () => {
+  // Coop's own steps (2026-12-31), which gave nothing under one hit a turn. On both lawns.
+  for (const court of ['', 'turf']) {
+    const { game, sent, until } = phone(0, [1, 2, 3], { court });
+    assert.ok(until(() => game.phase === 'aim', 10));
+    for (const q of game.state.players) q.next = 1;   // every ball through wicket 1, so a hit earns the choice
+    game.put(0, 2, 5); game.put(1, 2, 5.6); game.put(2, -3, 9); game.put(3, -3, 2);
+    game.stroke(0.35, 0);   // into Red, 2 ft up the lawn
+    assert.ok(until(() => game.phase === 'choose', 30), `stuck in "${game.phase}"`);
+    game.choose('mallet'); assert.ok(until(() => game.phase === 'aim', 10));
+    game.place(90);   // a mallet head from Red, to its side
+    const b = game.world().get(0); game.put(2, b.x + 0.6, b.z);   // Black 2 ft further out that side
+    game.stroke(court ? 0.4 : 0.6, 90);
+    assert.ok(until(() => sent.length >= 2 && game.phase === 'choose', 30), `no choice after the second ball; in "${game.phase}"`);
+    assert.match(sent[1].line, /Hit [^:\u00b7]+: send them, set up, or play it here/);
+    assert.deepEqual(game.state.hit, [1, 2]); assert.equal(game.state.turn, 0);
+    game.choose('lie'); assert.ok(until(() => game.phase === 'aim', 10));   // and the shot it earns is there to play
+    assert.equal(game.state.turn, 0); assert.equal(game.state.strokes, 1);
+  }
+});
+test('the far stake: the ball is set down just to its left for the shot home, and the phone says so', () => {
+  const { game, sent, until } = phone(0, [1, 2, 3], { court: 'turf' });
+  assert.ok(until(() => game.phase === 'aim', 10));
+  game.state.players[0].next = 7; game.put(0, 0, STAKES.turn.z - 0.6);
+  game.stroke(0.5, 0);
+  assert.ok(until(() => sent.length >= 1, 60), `stuck in "${game.phase}"`);
+  assert.match(sent[0].line, /Hit the far stake 1st: one more shot, from beside it/);
+  const b = sent[0].after.balls.find(q => q.id === 0);
+  assert.deepEqual([b.x, b.z], [STAKE_SPOT.x, STAKE_SPOT.z]);
+  assert.equal(sent[0].after.s.turn, 0); assert.equal(sent[0].after.s.strokes, 1); assert.equal(sent[0].after.s.players[0].next, 8);
+  // the phone that watches takes the same lie
+  const other = phone(1, [2, 3], { court: 'turf' });
+  assert.ok(other.until(() => other.game.phase === 'wait', 10), `the watching phone is in "${other.game.phase}"`);
+  other.game.state.players[0].next = 7; other.game.put(0, 0, STAKES.turn.z - 0.6);
+  other.game.remote([sent[0]]);
+  assert.ok(other.until(() => other.game.state.players[0].next === 8 && other.game.phase !== 'roll' && other.game.phase !== 'swing', 60));
+  const ob = other.game.world().get(0);
+  assert.deepEqual([ob.x, ob.z], [STAKE_SPOT.x, STAKE_SPOT.z]);
 });

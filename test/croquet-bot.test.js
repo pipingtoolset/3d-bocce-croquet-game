@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeWorld, LAWN, R, WICKETS, STAKES, SEQ } from '../sims/croquet/course.js';
 import { newMatch, partnerOf } from '../sims/croquet/rules.js';
 import { enter, playMove } from '../sims/croquet/shots.js';
-import { seeded, botMove, swingError, hitOdds, AIM_ERR, POWER_ERR, SPIN_ERR, MISHIT, MISHIT_ODDS } from '../sims/croquet/bot.js';
+import { seeded, botMove, swingError, hitOdds, layTo, AIM_ERR, POWER_ERR, SPIN_ERR, MISHIT, MISHIT_ODDS } from '../sims/croquet/bot.js';
 
 // a whole game with a bot on every ball
 function run({ count, mode, court, seed, cap }) {
@@ -146,9 +146,32 @@ test('a bot still takes a hit that is on its way: a ball in front of its next wi
   const { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
   assert.equal(result.hit, 1);
 });
+// Each ball once a turn (2026-12-31): Blue, past wicket 2 and going for wicket 3, has already used Red this turn. Red lies
+// level with Blue, 8 ft to its right; Black lies 4 1/2 ft in front of wicket 3, on Blue's way.
+function oneUsed(used) {
+  const s = newMatch({ count: 3 }), w = makeWorld('yard');
+  for (const p of s.players) { enter(s, w, p.id); p.next = 2; }
+  const put = (id, x, z) => { const b = w.get(id); b.x = x; b.z = z; };
+  put(0, 0, WICKETS[1].z + 0.8); put(1, 2.5, WICKETS[1].z + 0.8); put(2, W3.x + 0.3, W3.z - 1.4);
+  s.hit = used.slice();
+  return { s, w };
+}
+test('each ball once a turn: with one ball used, a bot still takes a second ball that is on its way', () => {
+  const { s, w } = oneUsed([1]), { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5));
+  assert.equal(result.hit, 2, 'it passed up Black'); assert.equal(s.phase, 'choose'); assert.deepEqual(s.hit, [1, 2]);
+});
+test('each ball once a turn: a bot does not shoot at a ball it has used, it plays on for its wicket', () => {
+  const { s, w } = oneUsed([1, 2]), before = gap(w.get(0), W3_FRONT), m = botMove(s, w, 'yard', () => 0.5);
+  for (const id of [1, 2]) {   // its line is not through the middle of either used ball
+    const o = w.get(id), off = Math.abs(Math.atan2(o.x - m.from.x, o.z - m.from.z) * 180 / Math.PI - m.a);
+    assert.ok(off > 1, `aimed ${off.toFixed(2)} degrees off ball ${id}`);
+  }
+  const { result } = playMove(s, w, m);
+  assert.equal(result.hit, null); assert.ok(gap(w.get(0), W3_FRONT) < before - 2, `${gap(w.get(0), W3_FRONT).toFixed(2)} m from the front of wicket 3`);
+});
 // A lie from an all-bot game on the turf: Blue 9 in short of wicket 7 (the far stake beyond it), Red 5 ft back, in front
 // of wicket 6. Going back to hit Red would give Blue a run at wicket 7 and the stake in one shot; running wicket 7 now
-// earns the next shot with the turn's hit still in hand.
+// earns the next shot with Red still in hand.
 test('a bot runs its wicket when it can, rather than go back for a hit', () => {
   const s = newMatch({ count: 2 }), w = makeWorld('turf');
   for (const p of s.players) enter(s, w, p.id);
@@ -317,9 +340,160 @@ test('in the backyard a bot allows for the slope when it shoots at a stake', () 
   assert.ok(n > 20, `${n} spots`);
   assert.deepEqual(missed, []);
 });
+// A lay-up reads the slope as well (2026-12-31, Coop: a bot lay up for wicket 12 over and over). It was struck straight at
+// the spot with the pull for that far on the level, and in the backyard stopped 2 ft from it on average (up to 5 ft).
+test('in the backyard a bot allows for the slope when it lays up: with no line to its wicket, a perfect swing stops in front of it', () => {
+  const wide = []; let n = 0;
+  for (let k = 1; k < SEQ.length; k++) {
+    if (SEQ[k].type !== 'wicket') continue;
+    const front = frontOf(k);
+    for (const [dx, dz] of [[-3, 0.6], [3, 0.6], [-4, -0.5], [4, -0.5], [-2.5, 3], [2.5, 3]]) {
+      const at = { x: front.x + dx, z: front.z - SEQ[k].dir * dz };   // off to the side of the wicket, too far round to shoot at it
+      if (!onLawn(at) || !clearLine(at, front)) continue;
+      const { s, w } = alone('yard', k, at); n++;
+      const { result } = playMove(s, w, botMove(s, w, 'yard', () => 0.5)), off = gap(w.get(0), front);
+      if (result.wickets === 0 && off > 0.15) wide.push(`for SEQ ${k} from ${dx}, ${dz}: ${(off / 0.3048).toFixed(1)} ft off`);
+    }
+  }
+  assert.ok(n > 20, `${n} lay-ups`);
+  assert.deepEqual(wide, []);
+});
+test('on the level turf a lay-up is still struck straight at its spot', () => {
+  for (let k = 1; k < SEQ.length; k++) {
+    if (SEQ[k].type !== 'wicket') continue;
+    const front = frontOf(k), at = { x: front.x + (front.x > 0 ? -3 : 3), z: front.z - SEQ[k].dir * 0.6 };
+    assert.equal(layTo('turf', at, front).a, Math.atan2(front.x - at.x, front.z - at.z) / D2R, `SEQ ${k}`);
+  }
+});
 test('on the level turf a bot still aims dead straight at its wicket', () => {
   for (const [k, wk, at, label] of wicketSpots()) {
     const { s, w } = alone('turf', k, at), m = botMove(s, w, 'turf', () => 0.5);
     assert.equal(m.a, Math.atan2(wk.x - at.x, wk.z - at.z) / D2R, label);
   }
+});
+
+// Holding off the home stake (2026-12-31, Coop: bots went out of the game instead of sending people or helping their
+// teammate through the course). A ball with only the home stake left stays in while its partner still has a wicket to run.
+const HOME = SEQ.length - 1;
+// Teams of four on the turf, Blue 6 ft up the lawn from the home stake with nothing left but the stake, and Red its
+// partner (first to the far stake with last). Black and Yellow, the other pair, lie far up the lawn unless put elsewhere.
+function blueHome(red, more = {}) {
+  const lie = [{ next: HOME, x: 0.5, z: 3 }, { next: 10, x: 2, z: 13, ...red }, { next: 12, x: -3.2, z: 9.5, ...more.black }, { next: 9, x: -3, z: 13.5, ...more.yellow }];
+  const made = teamsLie(more.court || 'turf', lie, { order: [0, 2, 3, 1] });
+  assert.equal(partnerOf(made.s, 0), 1);
+  return made;
+}
+test('a bot with only the home stake left holds off it while its partner still has a wicket to run, and goes to wait by that wicket', () => {
+  for (const court of ['turf', 'yard']) {
+    const { s, w } = blueHome({}, { court }), wait = frontOf(10), before = gap(w.get(0), wait);
+    const { result } = playMove(s, w, botMove(s, w, court, () => 0.5));
+    assert.equal(result.stake, null, `${court}: it hit the home stake`); assert.equal(s.players[0].finished, false);
+    assert.ok(gap(w.get(0), wait) < before - 3, `${court}: ${gap(w.get(0), wait).toFixed(1)} m from the front of Red's wicket, ${before.toFixed(1)} before`);
+    assert.ok(gap(w.get(0), wait) < 1, `${court}: it waits ${gap(w.get(0), wait).toFixed(2)} m from the spot Red lines up on`);
+  }
+});
+test('it goes for the home stake once its partner has only the stake left too, or is out', () => {
+  const both = blueHome({ next: HOME, x: -1, z: 4 });
+  assert.equal(playMove(both.s, both.w, botMove(both.s, both.w, 'turf', () => 0.5)).result.stake, 'start');
+  assert.equal(both.s.players[0].finished, true); assert.equal(both.s.winner, null);
+  const last = blueHome({ next: HOME + 1 });
+  last.s.players[1].finished = true; last.w.balls = last.w.balls.filter(b => b.id !== 1);
+  assert.equal(playMove(last.s, last.w, botMove(last.s, last.w, 'turf', () => 0.5)).result.stake, 'start');
+  assert.deepEqual(last.s.winner, [0, 1]);
+});
+test('holding off the stake, a bot hits an opponent within reach and sends it away, foot on', () => {
+  // Black lies 2 ft in front of the wicket it wants, 10 ft from Blue
+  const front = frontOf(12), { s, w } = blueHome({}, { black: { x: front.x, z: front.z - 0.3 } });
+  const b = w.get(0); b.x = front.x - 2; b.z = front.z + 2;
+  const first = playMove(s, w, botMove(s, w, 'turf', () => 0.5));
+  assert.equal(first.result.hit, 2, 'it did not go for Black'); assert.equal(s.phase, 'choose');
+  const before = gap(w.get(2), WICKETS.find(k => k.id === SEQ[12].gate)), send = botMove(s, w, 'turf', () => 0.5);
+  assert.equal(send.k, 'foot'); assert.equal(send.o, 2);
+  const mine = { x: w.get(0).x, z: w.get(0).z }, { result } = playMove(s, w, send);
+  assert.ok(gap(w.get(2), WICKETS.find(k => k.id === SEQ[12].gate)) > before + 3, 'Black was not sent away from its wicket');
+  assert.deepEqual({ x: w.get(0).x, z: w.get(0).z }, mine); assert.equal(s.players[0].finished, false); assert.equal(result.turnOver, true);
+});
+test('holding off the stake, a bot sends its partner on when it lies well short of its wicket', () => {
+  // Red, wanting wicket 10, lies 20 ft short of it, and Blue is 6 ft from Red
+  const { s, w } = blueHome({ x: 1, z: 6 });
+  const b = w.get(0); b.x = 0.2; b.z = 4.3;
+  const first = playMove(s, w, botMove(s, w, 'turf', () => 0.5));
+  assert.equal(first.result.hit, 1, 'it did not go for Red'); assert.equal(s.phase, 'choose');
+  const before = gap(w.get(1), frontOf(10)), send = botMove(s, w, 'turf', () => 0.5);
+  assert.equal(send.k, 'foot'); assert.equal(send.o, 1);
+  playMove(s, w, send);
+  assert.ok(gap(w.get(1), frontOf(10)) < before - 2, `Red is ${gap(w.get(1), frontOf(10)).toFixed(1)} m from the front of its wicket, ${before.toFixed(1)} before`);
+});
+test('on its last wicket with a partner still running wickets, a bot runs it and stops short of the home stake behind it', () => {
+  for (const court of ['turf', 'yard']) {
+    const { s, w } = blueHome({}, { court }), front = frontOf(HOME - 1);
+    s.players[0].next = HOME - 1; const b = w.get(0); b.x = front.x; b.z = front.z;
+    const { result } = playMove(s, w, botMove(s, w, court, () => 0.5));
+    assert.equal(result.wickets, 1, court); assert.equal(result.stake, null, `${court}: it rolled on into the home stake`); assert.equal(s.players[0].finished, false);
+  }
+});
+test('holding off the stake is for partners only: in doubles a bot holds, in a Race of three it goes out and wins', () => {
+  const set = (count, lie) => { const s = newMatch({ count }), w = makeWorld('turf'); for (const p of s.players) enter(s, w, p.id); for (const [id, { next, x, z }] of lie.entries()) { const b = w.get(id); b.x = x; b.z = z; s.players[id].next = next; } return { s, w }; };
+  const lie = [{ next: HOME, x: 0.5, z: 3 }, { next: 12, x: -3.2, z: 9.5 }, { next: 10, x: 2, z: 13 }, { next: 9, x: -3, z: 13.5 }];
+  const dbl = set(4, lie); assert.equal(dbl.s.doubles, true); assert.equal(partnerOf(dbl.s, 0), 2);
+  assert.equal(playMove(dbl.s, dbl.w, botMove(dbl.s, dbl.w, 'turf', () => 0.5)).result.stake, null); assert.equal(dbl.s.players[0].finished, false);
+  const race = set(3, lie.slice(0, 3));
+  assert.equal(playMove(race.s, race.w, botMove(race.s, race.w, 'turf', () => 0.5)).result.stake, 'start'); assert.deepEqual(race.s.winner, [0]);
+});
+test('in Teams the leader holds off the stake while its partner is not set yet, and sends nobody who may turn out to be its partner', () => {
+  // Blue alone has hit the far stake: its partner will be the last of the other three to get there
+  const lie = [{ next: HOME, x: 0.5, z: 3 }, { next: 5, x: 0.6, z: 5 }, { next: 4, x: -3, z: 9 }, { next: 6, x: 0, z: 13 }];
+  const { s, w } = teamsLie('turf', lie, { order: [0] });
+  assert.equal(partnerOf(s, 0), null);
+  const { result } = playMove(s, w, botMove(s, w, 'turf', () => 0.5));
+  assert.equal(result.stake, null); assert.equal(result.hit, null, 'it went for a ball that may be its partner'); assert.equal(s.players[0].finished, false);
+});
+// Coop, 2026-12-31: whether to help your partner or to disrupt the other side "depends on where your teammate is at and
+// each partner of the other team". A side goes out when its slower ball does, so that is the ball worth setting back.
+test('holding off the stake with two opponents in reach, a bot sends the one their side is waiting on, not the one nearer home', () => {
+  // Black (3 to make) and Yellow (7 to make) are partners, each 9 ft from Blue: Yellow is the ball they wait on
+  const { s, w } = blueHome({}, { black: { next: 13, x: -1.5, z: 5 }, yellow: { next: 9, x: 2.5, z: 5 } });
+  const m = botMove(s, w, 'turf', () => 0.5), { result } = playMove(s, w, m);
+  assert.equal(result.hit, 3, 'it went for Black, or for neither');
+  const before = gap(w.get(3), frontOf(9)), send = botMove(s, w, 'turf', () => 0.5);
+  assert.equal(send.k, 'foot'); assert.equal(send.o, 3);
+  playMove(s, w, send);
+  assert.ok(gap(w.get(3), frontOf(9)) > before + 3, 'Yellow was not sent away from its wicket');
+});
+test('holding off the stake, a bot goes further for the ball a side ahead of its own is waiting on, and not when that side is behind', () => {
+  // Yellow lies 24 ft from Blue, beyond the 20 ft it goes for a ball otherwise
+  const lie = { x: -2, z: 10 };
+  assert.ok(gap({ x: 0.5, z: 3 }, lie) > 6 && hitOdds(gap({ x: 0.5, z: 3 }, lie)) >= 0.5);
+  // ahead: Black (far up the lawn) has only the stake left and Yellow 3 to make, against 7 for Blue's partner Red
+  const ahead = blueHome({ next: 9, x: 3, z: 13.5 }, { black: { next: HOME, x: 3.5, z: 15 }, yellow: { next: 13, ...lie } });
+  assert.equal(playMove(ahead.s, ahead.w, botMove(ahead.s, ahead.w, 'turf', () => 0.5)).result.hit, 3, 'it did not go for Yellow');
+  // behind: Yellow has 7 to make, against 3 for Red. It turns to its partner instead (here, to send it on)
+  const behind = blueHome({ next: 13, x: 3, z: 6 }, { black: { next: HOME, x: 3.5, z: 15 }, yellow: { next: 9, ...lie } });
+  assert.notEqual(playMove(behind.s, behind.w, botMove(behind.s, behind.w, 'turf', () => 0.5)).result.hit, 3, 'it went 24 ft for a ball of a side that is behind');
+});
+// Found 2026-12-31 in an all-bot game of eight at the beach club: Blue, holding by the home stake, laid up toward its
+// partner's wicket, and the ball glanced off the wicket in front of it and back into the stake. A shot that reaches a
+// stake used to come before any that does not, whatever it scored, so that was the shot it took, and it went out.
+test('holding off the stake, a bot does not take a shot that glances back into the home stake', () => {
+  for (const at of [{ x: -0.058, z: 1.717 }, { x: 0.058, z: 1.717 }, { x: -0.3, z: 1.6 }, { x: 0.25, z: 1.75 }]) {
+    const { s, w } = blueHome({ next: 12, x: -4.03, z: 16.55 }), b = w.get(0);
+    b.x = at.x; b.z = at.z;
+    const { result } = playMove(s, w, botMove(s, w, 'turf', () => 0.5));
+    assert.equal(result.stake, null, `from ${at.x}, ${at.z}: it hit the home stake`); assert.equal(s.players[0].finished, false);
+  }
+});
+test('in all-bot Teams games a ball seldom goes out while its partner still has a wicket to run', () => {
+  let first = 0, early = 0;
+  for (const court of ['yard', 'turf']) for (const count of [4, 6, 8]) {
+    const s = newMatch({ count, mode: 'teams' }), w = makeWorld(court), rng = seeded(23), seen = new Set();
+    while (s.phase !== 'over' && s.turns <= 900) {
+      for (const id of playMove(s, w, botMove(s, w, court, rng)).result.out) {
+        const mate = partnerOf(s, id); if (mate === null || seen.has(mate)) continue;
+        seen.add(id); first += 1; if (!s.players[mate].finished && s.players[mate].next < HOME) early += 1;
+      }
+    }
+    assert.equal(s.phase, 'over', `${court}, ${count} balls: not finished in 900 turns`);
+  }
+  assert.ok(first >= 6, `${first} pairs`);
+  assert.ok(early <= first / 4, `${early} of ${first} went out with a partner still running wickets`);
 });

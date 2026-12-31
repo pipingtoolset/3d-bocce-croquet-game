@@ -184,7 +184,7 @@ test('the guide changes nothing about the match: the same lawn, the same moves t
   assert.deepEqual(a.sent, b.sent);
   assert.ok(a.sent.length >= 6);
   assert.deepEqual(a.seen.toasts, b.seen.toasts);
-  assert.equal(CROQUET_VERSION, 5);
+  assert.equal(CROQUET_VERSION, 6);
 });
 test('no tip on a send or while placing a mallet head away: those steps keep their own words', () => {
   const p = phone({ memory: memory() }), { game, until } = p;

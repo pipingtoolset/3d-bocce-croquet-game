@@ -150,29 +150,51 @@ test('a no-foot send: touching the sent ball is not a new hit, the striker\'s ow
   const r = resolveStroke(s, [hit(0, 1), gate(0, 'w2', 1)]);
   assert.equal(r.hit, null); assert.equal(r.wickets, 1); assert.equal(s.strokes, 1); assert.equal(s.turn, 0);
 });
-test('one hit a turn: a second ball earns nothing, the same ball earns nothing, and a wicket does not reset it', () => {
-  const s = live({ count: 4 });
+test('each ball once per turn: a second ball counts, the same ball does not, and a wicket does not reset it', () => {
+  const s = live({ count: 3 });
   resolveStroke(s, [hit(0, 1)]); chooseAfterHit(s, 'lie');
-  let r = resolveStroke(s, [gate(0, 'w2', 1)]);   // the shot after the choice runs a wicket: one more shot, still no new hit
-  assert.equal(r.wickets, 1); assert.equal(s.strokes, 1); assert.deepEqual(s.hit, [1]);
-  r = resolveStroke(s, [hit(0, 2)]);
-  assert.equal(r.hit, null); assert.equal(r.spent, 2); assert.equal(s.phase, 'stroke');
+  let r = resolveStroke(s, [hit(0, 2)]);   // another ball in the same turn: it earns the choice too
+  assert.equal(r.hit, 2); assert.equal(r.spent, null); assert.equal(s.phase, 'choose'); assert.deepEqual(s.hit, [1, 2]);
+  chooseAfterHit(s, 'lie');
+  r = resolveStroke(s, [gate(0, 'w2', 1)]);   // a wicket earns its shot and gives no second go at a ball already hit
+  assert.equal(r.wickets, 1); assert.equal(s.strokes, 1); assert.deepEqual(s.hit, [1, 2]);
+  r = resolveStroke(s, [hit(0, 1)]);
+  assert.equal(r.hit, null); assert.equal(r.spent, 1); assert.equal(s.phase, 'stroke');
   assert.equal(r.turnOver, true); assert.equal(s.turn, 1); assert.deepEqual(s.hit, []);   // cleared with the turn
-  const t = live({ count: 3 });
-  resolveStroke(t, [hit(0, 1)]); chooseAfterHit(t, 'mallet');
-  r = resolveStroke(t, [hit(0, 1)]); assert.equal(r.hit, null); assert.equal(r.spent, 1); assert.equal(r.turnOver, true);
 });
-test('one hit a turn: a no-foot send that runs into a third ball earns no second hit', () => {
+test('each ball once per turn: the same ball again earns nothing, straight after its mallet head too', () => {
+  const s = live({ count: 3 });
+  resolveStroke(s, [hit(0, 1)]); chooseAfterHit(s, 'mallet');
+  const r = resolveStroke(s, [hit(0, 1)]);
+  assert.equal(r.hit, null); assert.equal(r.spent, 1); assert.equal(r.turnOver, true);
+});
+test('each ball once per turn: a ball already hit, then a fresh one in the same shot: the fresh one earns the choice', () => {
+  const s = live({ count: 3 });
+  resolveStroke(s, [hit(0, 1)]); chooseAfterHit(s, 'lie');
+  const r = resolveStroke(s, [hit(0, 1), hit(0, 2)]);
+  assert.equal(r.spent, 1); assert.equal(r.hit, 2); assert.equal(s.phase, 'choose'); assert.deepEqual(s.pending, { ball: 2 });
+});
+test('each ball once per turn: every other ball on the lawn can earn the choice in one turn, and no more than that', () => {
+  const s = live({ count: 8 });
+  for (let k = 1; k <= 7; k++) { assert.equal(resolveStroke(s, [hit(0, k)]).hit, k); chooseAfterHit(s, 'lie'); }
+  assert.deepEqual(s.hit, [1, 2, 3, 4, 5, 6, 7]);
+  const r = resolveStroke(s, [hit(0, 4)]);
+  assert.equal(r.hit, null); assert.equal(r.spent, 4); assert.equal(r.turnOver, true); assert.equal(s.turn, 1);
+});
+test('each ball once per turn: a no-foot send that runs on into a third ball earns that ball, once', () => {
   const s = live({ count: 3 });
   resolveStroke(s, [hit(0, 1)]); chooseAfterHit(s, 'roll');
-  const r = resolveStroke(s, [hit(0, 1), hit(0, 2)]);
-  assert.equal(r.hit, null); assert.equal(r.spent, 2); assert.equal(r.turnOver, true);
+  let r = resolveStroke(s, [hit(0, 1), hit(0, 2)]);   // touching the ball being sent is not a hit; the third ball is
+  assert.equal(r.hit, 2); assert.equal(r.spent, null); assert.equal(s.phase, 'choose');
+  chooseAfterHit(s, 'roll');
+  r = resolveStroke(s, [hit(0, 2), hit(0, 1)]);       // sending that one into the first: the first has been used
+  assert.equal(r.hit, null); assert.equal(r.spent, 1); assert.equal(r.turnOver, true);
 });
-test('one hit a turn, for everyone: the next player gets their own hit', () => {
+test('each ball once per turn, for everyone: the next player may hit a ball the last player used', () => {
   const s = live({ count: 3 });
-  resolveStroke(s, [hit(0, 1)]); chooseAfterHit(s, 'lie'); resolveStroke(s, []);
-  assert.equal(s.turn, 1);
-  assert.equal(resolveStroke(s, [hit(1, 0)]).hit, 0); assert.equal(s.phase, 'choose');
+  resolveStroke(s, [hit(0, 1)]); chooseAfterHit(s, 'lie'); resolveStroke(s, [hit(0, 2)]); chooseAfterHit(s, 'lie'); resolveStroke(s, []);
+  assert.equal(s.turn, 1); assert.deepEqual(s.hit, []);
+  assert.equal(resolveStroke(s, [hit(1, 2)]).hit, 2); assert.equal(s.phase, 'choose');
 });
 test('wickets then a hit in one shot: the wickets count and the buttons replace the shots left', () => {
   const s = newMatch({ count: 2 });
@@ -206,6 +228,36 @@ test('partners: first with last, second with second-to-last, certain as soon as 
   ranked(eight, [5]); assert.equal(teams(eight).length, 2);
   ranked(eight, [6]); assert.equal(teams(eight).length, 4);
   assert.equal(partnerOf(newMatch({ count: 2 }), 0), null);   // a race has no partners
+});
+test('the far stake: the ball that hits it is to be set down beside it, and so is one knocked into it', () => {
+  const s = newMatch({ count: 3 }); s.players[0].next = 7; s.players[1].next = 7; s.players[2].next = 3;
+  let r = resolveStroke(s, [post(0, 'turn')]);
+  assert.deepEqual(r.atStake, [0]); assert.equal(r.stake, 'turn'); assert.equal(s.strokes, 1);
+  r = resolveStroke(s, [hit(0, 1), post(1, 'turn')]);   // Blue knocks Red into it: Red is set down there, Blue is not moved
+  assert.deepEqual(r.atStake, [1]); assert.deepEqual(r.others, [1]);
+  assert.deepEqual(resolveStroke(newMatch({ count: 2 }), [post(0, 'turn')]).atStake, []);   // not its next target: nothing
+  assert.deepEqual(resolveStroke(newMatch({ count: 2 }), []).atStake, []);
+});
+test('the far stake: a ball the same shot carries on into or through wicket 7 stays where it stopped', () => {
+  const w7 = W('w7'), through = { 0: [0, w7.z - CLEAR - 0.01] }, jaws = { 0: [0, w7.z - 0.01] }, short = { 0: [0, w7.z + 0.5] };
+  let s = newMatch({ count: 2 }); s.players[0].next = 7;
+  let r = resolveStroke(s, [post(0, 'turn'), gate(0, 'w7', -1)], lie(through));   // off the stake and back through the wicket
+  assert.equal(r.stake, 'turn'); assert.equal(r.wickets, 1); assert.deepEqual(r.atStake, []); assert.equal(s.players[0].next, 9);
+  s = newMatch({ count: 2 }); s.players[0].next = 7;
+  r = resolveStroke(s, [post(0, 'turn'), gate(0, 'w7', -1)], lie(jaws));       // stopped in its jaws: it has begun it
+  assert.deepEqual(r.begun, [0]); assert.deepEqual(r.atStake, []);
+  s = newMatch({ count: 2 }); s.players[0].next = 7;
+  r = resolveStroke(s, [post(0, 'turn')], lie(short));                          // stopped short of the wicket: set down by the stake
+  assert.deepEqual(r.atStake, [0]);
+});
+test('the far stake: a ball set down beside it has not left the lawn, so the stake still earns its shot', () => {
+  const s = newMatch({ count: 2 }); s.players[0].next = 7;
+  let r = resolveStroke(s, [post(0, 'turn')], lie({ 0: [2, 99] }, [0]));   // it glanced off the stake and ran out past the end
+  assert.deepEqual(r.atStake, [0]); assert.deepEqual(r.off, []); assert.equal(r.offEnds, false);
+  assert.equal(r.turnOver, false); assert.equal(s.strokes, 1); assert.equal(s.turn, 0);
+  const t = newMatch({ count: 2 }); t.players[0].next = 7;
+  r = resolveStroke(t, [post(0, 'turn')], lie({ 0: [0, 15], 1: [9, 9] }, [1]));   // another ball off the lawn still ends the turn
+  assert.deepEqual(r.atStake, [0]); assert.deepEqual(r.off, [1]); assert.equal(r.offEnds, true); assert.equal(r.turnOver, true);
 });
 test('two balls at the far stake in one shot rank in the order it happened; a knocked ball earns its owner no shot', () => {
   const s = newMatch({ count: 4, mode: 'teams' });

@@ -1,6 +1,6 @@
 // Croquet shots: bringing a ball into play, placing it after a hit, launching the three kinds of shot, and playing a move
 // through to rest. Pure: no drawing and no DOM, so a phone, a bot and the tests all play a move the same way.
-import { R, MASS, START, LAWN, MALLET_HEAD, speedFor, inBounds, outOfBounds } from './course.js';
+import { R, MASS, START, LAWN, MALLET_HEAD, STAKES, speedFor, inBounds, outOfBounds } from './course.js';
 import { netGateRuns } from '../common/world.js';
 import { resolveStroke } from './rules.js';
 
@@ -140,20 +140,45 @@ export function removeOut(s, world) {
   return out;
 }
 
+/**
+ * Where a ball that has just hit the far stake is set down (Coop, 2026-12-31): a mallet head to the left of the stake as
+ * the player faces home, level with it. A right-handed player stands on the left of the line of aim, so from here they
+ * stand clear of the stake with an open shot back at the wicket in front of it. Left facing home is -x (course.js: the
+ * right-hand side going out).
+ */
+export const STAKE_SPOT = { x: STAKES.turn.x - MALLET_HEAD, z: STAKES.turn.z };
+/**
+ * Set these balls down beside the far stake, in the order given: on STAKE_SPOT, or a ball's width further left for each
+ * ball already lying there.
+ * @param {World} world @param {(number|string)[]} ids @returns {(number|string)[]} the ids of the balls set down
+ */
+export function setByStake(world, ids) {
+  const set = [];
+  for (const id of ids) {
+    const b = world.get(id); if (!b) continue;
+    b.x = STAKE_SPOT.x; b.z = STAKE_SPOT.z; let n = 0;
+    while (n++ < 16 && world.balls.some(o => o !== b && Math.hypot(o.x - b.x, o.z - b.z) < o.r + b.r + 0.005)) b.x -= 2 * R + 0.01;
+    set.push(id);
+  }
+  return set;
+}
+
 /** Where every ball came to rest, and which are off the lawn: what the rules need besides the events (USCA 4.1, 8.1). @param {World} world */
 export function lieOf(world) {
   const at = {}; for (const b of world.balls) at[b.id] = { x: b.x, z: b.z };
   return { at, off: world.balls.filter(b => outOfBounds(b)).map(b => b.id) };
 }
 /**
- * A shot has come to rest: score it through the rules, take off any ball that went out, and bring in any ball that left
- * the lawn. The phone, the bot and a replay all finish a shot here, so they agree.
+ * A shot has come to rest: score it through the rules, take off any ball that went out, set a ball that hit the far stake
+ * down beside it, and bring in any ball that left the lawn. The phone, the bot and a replay all finish a shot here, so
+ * they agree.
  * @param {object} s the match @param {World} world
  * @returns {{result: ReturnType<typeof resolveStroke>, removed: (number|string)[], moved: (number|string)[]}}
  */
 export function finish(s, world) {
   const result = resolveStroke(s, netGateRuns(world.events), lieOf(world));
   const removed = removeOut(s, world);
+  setByStake(world, result.atStake);
   return { result, removed, moved: bringIn(world) };
 }
 /**
